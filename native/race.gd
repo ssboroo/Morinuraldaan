@@ -228,6 +228,20 @@ func _ready() -> void:
 	build_ui()
 	build_course()
 	place_camera(0.0, true)
+	if "--quality-test" in OS.get_cmdline_user_args():
+		quality_index=0
+		apply_graphics_quality(false)
+		assert(not sun_light.shadow_enabled and camera.far==500.0 and Engine.max_fps==45)
+		quality_index=1
+		apply_graphics_quality(false)
+		assert(sun_light.shadow_enabled and camera.far==900.0 and Engine.max_fps==60)
+		quality_index=2
+		apply_graphics_quality(false)
+		assert(sun_light.shadow_enabled and camera.far==1200.0 and Engine.max_fps==120)
+		quality_index=1
+		apply_graphics_quality(false)
+		print("GRAPHICS PRESET TEST OK")
+		get_tree().quit()
 	if "--scale-test" in OS.get_cmdline_user_args():
 		var checked:=0
 		for n in course.find_children("*","Node3D",true,false):
