@@ -153,3 +153,11 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - Added optional recorded-audio playback for `native/assets/audio/horse-gallop.ogg`, `naadam-crowd.ogg` and `crowd-cheer.ogg`. The CC0 Freesound sources and conversion steps are documented in `native/assets/audio/README.md`.
 - Important: the Freesound originals require interactive downloads, so these recordings are not bundled by CI yet. Until they are supplied, the procedural hoof/wind fallback is used. The audio routing test does not claim the real recordings are present.
 - Windows CI now includes rig, crowd and audio routing tests before export. Passing CI and a Windows hardware visual/audio test are still required before calling this release verified.
+
+## V12.6 — Cinematic Naadam start and broadcast HUD
+
+- Rebuilt the race HUD as a Mongolian-language broadcast overlay: live position, field size, race clock, horse name/type, course progress, remaining distance, speedometer, stamina and route map.
+- Added a centered animated 3–2–1–ЯВ! start card with gold ring and pulse treatment; the countdown remains synchronized to the race simulation.
+- Added a cinematic front-facing camera cut during the starting countdown so the player can see the full horse lineup before the camera transitions smoothly back to the chase view.
+- Added regression assertions for HUD data, countdown initialization and starting-camera framing in `--race-flow-test`.
+- V12.6 is committed on the draft PR branch only; V11 main remains unchanged. Windows CI and visual review are still pending.
