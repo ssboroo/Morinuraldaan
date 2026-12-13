@@ -46,7 +46,7 @@ func _draw()->void:
 	var compact:=w<900
 	var left:=24.0 if compact else 38.0
 	# Broadcast header: race identity, position and live timing.
-	panel(Rect2(left-12,18,compact?178:212,92))
+	panel(Rect2(left-12,18,178.0 if compact else 212.0,92))
 	label("БАЙР",Vector2(left,43),11,muted)
 	label("%02d"%rank,Vector2(left,94),58,gold,serif)
 	label("/ %02d"%racers,Vector2(left+83,91),25,white,serif)
