@@ -28,6 +28,7 @@ const GRAVITY := 9.81
 const RACE_COUNTS := [8,10,12,14,16]
 var unlock:=0
 var career:=true
+var free_ride:=false
 var course_choice:OptionButton
 var mode_choice:OptionButton
 var advance_pending:=false
@@ -228,6 +229,18 @@ func _ready() -> void:
 	build_ui()
 	build_course()
 	place_camera(0.0, true)
+	if "--free-ride-test" in OS.get_cmdline_user_args():
+		start_free_ride()
+		assert(state=="race" and free_ride and rivals.size()>0)
+		for h in rivals:
+			assert(not h.visible)
+		for i in range(600):
+			race_step(0.016)
+		assert(state=="race" and free_ride and distance>20 and clock>5)
+		for o in obstacles:
+			assert(o.used)
+		print("FREE RIDE TEST OK  distance=",distance)
+		get_tree().quit(0)
 	if "--quality-test" in OS.get_cmdline_user_args():
 		quality_index=0
 		apply_graphics_quality(false)
@@ -1113,7 +1126,7 @@ func build_gold_home(root:Control)->void:
 	menu.size=Vector2(410,335)
 	menu.add_theme_constant_override("separation",5)
 	home.add_child(menu)
-	var words:=["КАРЬЕР","ШУУД УРАЛДААН","ОНЛАЙН","МОРЬ СОНГОХ","ТОХИРГОО","ГАРАХ"]
+	var words:=["КАРЬЕР","ШУУД УРАЛДААН","ОНЛАЙН","МОРЬ СОНГОХ","ТОХИРГОО","ЧӨЛӨӨТ УНАЛГА","ГАРАХ"]
 	for i in range(words.size()):
 		var b:=Button.new()
 		b.text=words[i]
@@ -1165,8 +1178,11 @@ func show_home()->void:
 	home_buttons[home_index].grab_focus()
 
 func open_gold_section(i:int)->void:
-	if i==5:
+	if i==6:
 		get_tree().quit()
+		return
+	if i==5:
+		start_free_ride()
 		return
 	home.hide()
 	panel.show()
@@ -1245,6 +1261,7 @@ func select_track(i:int)->void:
 	menu_sub.text=NAMES[i]+"  •  Талын салхийг гүйц."
 
 func request_start()->void:
+	free_ride=false
 	if state=="paused":
 		toggle_pause()
 		return
@@ -1262,6 +1279,7 @@ func request_start()->void:
 		net_status.text="Өөр тоглогч холбогдохыг хүлээж байна."
 
 func start()->void:
+	free_ride=false
 	game_hud.route_offsets.clear()
 	build_course()
 	state="race"
@@ -1278,6 +1296,43 @@ func start()->void:
 	play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ  →"
 	menu_title.text="ХҮЛЭГ"
 	menu_title.hide()
+
+func start_free_ride()->void:
+	if online:
+		return
+	free_ride=true
+	career=false
+	game_hud.route_offsets.clear()
+	build_course()
+	for h in rivals:
+		h.hide()
+	for o in obstacles:
+		o.used=true
+		if is_instance_valid(o.node):
+			o.node.hide()
+	state="race"
+	countdown=0.0
+	clock=0.0
+	distance=0.0
+	speed=0.0
+	energy=100.0
+	lateral=0.0
+	air=0.0
+	vert=0.0
+	penalty=0.0
+	jumps_cleared=0
+	score=0
+	home.hide()
+	panel.hide()
+	game_hud.show()
+	pause_button.visible=true
+	pause_button.text="Ⅱ"
+	play_button.text="ЧӨЛӨӨТ УНАЛГА  →"
+	menu_title.hide()
+	notice.text="ЧӨЛӨӨТ УНАЛГА  ·  САЛХИ, ТАЛ ХЭЭРЭЭ МЭДЭР"
+	difficulty_hint.text="W / ↑ Хурд   ·   A D / ← → Чиглэл   ·   SPACE Үсрэх   ·   ESC Цэс"
+	get_viewport().gui_release_focus()
+	place_camera(0.0,true)
 
 func place_camera(delta:float,instant:bool=false)->void:
 	var p:=player.position+Vector3(0,2.4-air,4.5)
@@ -1300,7 +1355,7 @@ func position_horses(delta:float,turn:float)->void:
 	player.rotation.y=-atan2(curve(distance+2)-curve(distance),2.0)-turn*0.13
 	player.animate(delta,speed,air>0,turn,vert)
 	for h in rivals:
-		h.visible=state!="menu"
+		h.visible=state!="menu" and not free_ride
 		var d:float=h.get_meta("d")
 		var x:float=h.get_meta("x")
 		h.position=Vector3(curve(d)+x,height(d)+0.12+float(h.get_meta("ai_air",0.0)),-d)
@@ -1315,7 +1370,11 @@ func _input(event:InputEvent)->void:
 			return
 		if event.keycode==KEY_ESCAPE:
 			if state=="race" and not online:
-				toggle_pause()
+				if free_ride:
+					free_ride=false
+					show_home()
+				else:
+					toggle_pause()
 			elif state=="paused":
 				toggle_pause()
 			elif state=="result" or (state=="menu" and menu_section!="home"):
@@ -1485,6 +1544,8 @@ func race_step(delta:float)->void:
 	var old:=distance
 	distance+=speed*delta
 	for o in obstacles:
+		if free_ride:
+			continue
 		if o.kind=="moving":
 			o.x=sin(clock*1.9+o.d)*5.15
 			o.node.position.x=curve(o.d)+o.x
@@ -1511,10 +1572,11 @@ func race_step(delta:float)->void:
 			o.node.hide()
 		toast_time=1.0
 	var rank:=1
-	for h in rivals:
-		rival_step(h,delta)
-		if float(h.get_meta("d"))>distance:
-			rank+=1
+	if not free_ride:
+		for h in rivals:
+			rival_step(h,delta)
+			if float(h.get_meta("d"))>distance:
+				rank+=1
 	if online:
 		for id in remote_snapshots:
 			if float(remote_snapshots[id].d)>distance:
@@ -1551,7 +1613,11 @@ func race_step(delta:float)->void:
 		if o.d>distance+5 and o.d<distance+45 and o.kind in ["rock","moving","log","water"]:
 			difficulty_hint.text=("ҮСРЭХ!" if o.kind in ["log","water"] else "СААД ТОЙР!")+"   %d м"%roundi(o.d-distance)
 			break
-	if distance>=LENGTHS[track]:
+	if free_ride and distance>=LENGTHS[track]:
+		distance=fposmod(distance,LENGTHS[track]-80.0)
+		for o in obstacles:
+			o.used=true
+	elif distance>=LENGTHS[track] and not free_ride:
 		state="result"
 		game_hud.hide()
 		pause_button.hide()
