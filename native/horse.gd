@@ -7,12 +7,13 @@ var tail: Node3D
 var trunk: Node3D
 var rider: Node3D
 const HORSES = [
-	preload("res://assets/race-horse.glb"),
 	preload("res://assets/bay-horse.glb"),
+	preload("res://assets/race-horse.glb"),
 	preload("res://assets/arabian-horse.glb"),
 	preload("res://assets/friesian-horse.glb")
 ]
 const HUMAN = preload("res://assets/rider.glb")
+const Deel=preload("res://deel.gd")
 var visual: Node3D
 var human: Node3D
 var human_skeleton: Skeleton3D
@@ -88,8 +89,8 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		seat_bone=horse_skeleton.find_bone("Spine")
 		if seat_bone>=0:
 			seat_rest=horse_skeleton.get_bone_global_rest(seat_bone).origin
-	seat_height=[1.55,1.53,1.43,1.57][variant]
-	if variant!=0:
+	seat_height=[1.53,1.55,1.43,1.57][variant]
+	if variant!=1:
 		ball(trunk,Vector3(0,seat_height-0.09,0.12),Vector3(0.66,0.13,0.62),leather)
 		ball(trunk,Vector3(0,seat_height-0.17,0.12),Vector3(0.8,0.09,0.82),cloth)
 	rider=joint(trunk,Vector3(0,seat_height,0.10))
@@ -103,9 +104,25 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		ha.stop()
 	human_skeleton=find_skeleton(human)
 	pose_human(0,0)
-	# Original riding cap, race bib and individual colors.
-	ball(rider,Vector3(0,0.65,-0.02),Vector3(0.25,0.15,0.28),cloth)
-	ball(rider,Vector3(0,0.60,-0.12),Vector3(0.23,0.045,0.25),gold)
+	Deel.mount(human_skeleton,human,shirt)
+	# Saddle blanket with gold perimeter and ornamental side pendants.
+	var saddle:=joint(trunk,Vector3(0,seat_height-0.15,0.15))
+	for side in [-1,1]:
+		var blanket:=BoxMesh.new()
+		blanket.size=Vector3(0.06,0.37,0.77)
+		var cloth_panel:=MeshInstance3D.new()
+		cloth_panel.mesh=blanket
+		cloth_panel.material_override=cloth
+		saddle.add_child(cloth_panel)
+		cloth_panel.position=Vector3(float(side)*0.38,-0.09,0)
+		cloth_panel.rotation.z=float(side)*0.12
+		for z in [-0.34,0.34]:
+			Deel.strip(saddle,Vector3(side*0.42,-0.26,z),Vector3(side*0.42,0.08,z),gold,0.012)
+		Deel.strip(saddle,Vector3(side*0.43,-0.27,-0.34),Vector3(side*0.43,-0.27,0.34),gold,0.011)
+		for j in range(4):
+			var z:float=-0.27+j*0.18
+			Deel.sphere(saddle,Vector3(side*0.432,-0.12,z),Vector3(0.025,0.06,0.06),gold)
+			Deel.strip(saddle,Vector3(side*0.43,-0.27,z),Vector3(side*0.43,-0.33,z),gold,0.008)
 	var bib := Label3D.new()
 	bib.text=str(number)
 	bib.font_size=52

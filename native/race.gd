@@ -1,5 +1,12 @@
 extends Node3D
 const Horse = preload("res://horse.gd")
+const DerbyHUD=preload("res://derby_hud.gd")
+const RIDER_NAMES=["ТҮМЭН · ХӨХ","САРУУЛ · УЛААН","БААТАР · НОГООН","АЛТАН · ШАРГАЛ"]
+const RIDER_COLORS=[Color("#075ac7"),Color("#b92129"),Color("#146f43"),Color("#ce7b1a")]
+var rider_variant:=0
+var rider_choice:OptionButton
+var game_hud:Control
+var pause_button:Button
 const ROCK_MODEL=preload("res://assets/rock/rock_07_1k.gltf")
 const PINE_MODEL=preload("res://assets/pine.glb")
 const LOG_MODEL=preload("res://assets/log.glb")
@@ -11,8 +18,8 @@ var horse_details: Label
 var jump_buffer:=0.0
 var jump_held:=false
 var jumps_cleared:=0
-const LENGTHS := [1800.0,2150.0,2450.0]
-const NAMES := ["ТАЛ ХЭЭР","АЛТАН ГОВЬ","ХӨВСГӨЛ"]
+const LENGTHS := [1800.0,2150.0,2450.0,1950.0,2300.0]
+const NAMES := ["ТАЛ ХЭЭР","АЛТАН ГОВЬ","ЦАСТ ХӨВСГӨЛ","НААДМЫН ХОТХОН","УЛААНБААТАР"]
 var track := 0
 var state := "menu"
 var course: Node3D
@@ -110,7 +117,7 @@ func _ready() -> void:
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-49,-32,0)
 	sun.light_color=Color("#fff0cf")
-	sun.light_energy=1.25
+	sun.light_energy=0.90
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=90
 	var world:=WorldEnvironment.new()
@@ -118,16 +125,17 @@ func _ready() -> void:
 	sky_env=Environment.new()
 	sky_env.background_mode=Environment.BG_SKY
 	var sky:=Sky.new()
-	var sky_mat:=PanoramaSkyMaterial.new()
-	sky_mat.panorama=preload("res://assets/sky.hdr")
+	var sky_mat:=ShaderMaterial.new()
+	sky_mat.shader=preload("res://sky.gdshader")
 	sky.sky_material=sky_mat
 	sky_env.sky=sky
 	sky_env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	sky_env.ambient_light_color=Color("#d1e6f1")
-	sky_env.ambient_light_energy=0.65
+	sky_env.ambient_light_energy=0.40
 	sky_env.fog_enabled=true
-	sky_env.fog_light_color=Color("#c5d6d7")
-	sky_env.fog_density=0.0015
+	sky_env.fog_light_color=Color("#9db9d1")
+	sky_env.fog_sky_affect=0.0
+	sky_env.fog_density=0.0011
 	world.environment=sky_env
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
@@ -137,6 +145,9 @@ func _ready() -> void:
 	build_ui()
 	build_course()
 	place_camera(0.0, true)
+	if "--visual-run" in OS.get_cmdline_user_args():
+		start()
+		countdown=0
 	if "--smoke-test" in OS.get_cmdline_user_args():
 		start()
 		countdown=0.0
@@ -184,8 +195,8 @@ func build_course() -> void:
 	remote_snapshots.clear()
 	obstacles.clear()
 	rng.seed=4829+track*719
-	var ground_colors: Array[Color]=[Color("#74894d"),Color("#b39a66"),Color("#4f785b")]
-	var road_colors: Array[Color]=[Color("#c1a477"),Color("#d4b389"),Color("#ac9b76")]
+	var ground_colors: Array[Color]=[Color("#74894d"),Color("#b39a66"),Color("#b7d0dc"),Color("#74894d"),Color("#718090")]
+	var road_colors: Array[Color]=[Color("#c1a477"),Color("#d4b389"),Color("#a9b9c5"),Color("#c6a077"),Color("#626b73")]
 	grass=mat(ground_colors[track])
 	path_mat=mat(road_colors[track])
 	rock=mat(Color("#77796c"))
@@ -222,12 +233,13 @@ func build_course() -> void:
 	rt.generate_normals()
 	var terrain_mat:=ShaderMaterial.new()
 	terrain_mat.shader=preload("res://land.gdshader")
-	terrain_mat.set_shader_parameter("base_color",[Color("#efffe0"),Color("#e6b77b"),Color("#d7f2df")][track])
+	terrain_mat.set_shader_parameter("base_color",[Color("#81a65d"),Color("#e6b77b"),Color("#e0eaf1"),Color("#8bab62"),Color("#a9b5bd")][track])
 	terrain_mat.set_shader_parameter("ground_texture",preload("res://assets/grass.jpg"))
 	terrain_mat.set_shader_parameter("tile_size",3.7)
+	terrain_mat.set_shader_parameter("snow",0.82 if track==2 else 0.0)
 	var road_surface:=ShaderMaterial.new()
 	road_surface.shader=preload("res://land.gdshader")
-	road_surface.set_shader_parameter("base_color",[Color("#fff2d8"),Color("#f3d1a0"),Color("#e9e5d7")][track])
+	road_surface.set_shader_parameter("base_color",[Color("#fff2d8"),Color("#f3d1a0"),Color("#f0f3f8"),Color("#fff2ce"),Color("#959ca2")][track])
 	road_surface.set_shader_parameter("ground_texture",preload("res://assets/dirt.jpg"))
 	road_surface.set_shader_parameter("normal_texture",preload("res://assets/dirt-normal.jpg"))
 	road_surface.set_shader_parameter("use_normal",true)
@@ -244,9 +256,9 @@ func build_course() -> void:
 			if int(d/18)%5==0:
 				var xx:float=curve(z)+side*rng.randf_range(15,27)
 				var p:=Vector3(xx,height(z)+land_height(xx-curve(z),z),-z)
-				if track!=1:
+				if track==2 or track==0:
 					build_tree(p,pine,bark)
-				elif int(d/18)%10==0:
+				elif track==3 or int(d/18)%10==0 and track!=4:
 					build_ger(p,felt,roof,bark)
 				else:
 					real_rock(p,Vector3(2.1,1.4,1.6))
@@ -262,7 +274,9 @@ func build_course() -> void:
 				var b:=Vector3(x1,mountain_height(x1,d),-d)
 				var c:=Vector3(x0,mountain_height(x0,d+14),-d-14)
 				var e:=Vector3(x1,mountain_height(x1,d+14),-d-14)
-				var col:=ground_colors[track].lerp(Color("#7f847b"),clampf(a.y/55.0,0.0,0.8))
+				var col:=Color("#456b69").lerp(Color("#66819b"),clampf(a.y/60.0,0.0,0.85))
+				if track==1:
+					col=Color("#9c7c59").lerp(Color("#a49c95"),clampf(a.y/60.0,0.0,0.8))
 				if track==2 and a.y>37:
 					col=Color("#d6dfe1")
 				mountain.set_color(col)
@@ -289,7 +303,7 @@ func build_course() -> void:
 		multi.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*scale_factor),Vector3(curve(d)+x,y,-d)))
 	var mm:=MultiMeshInstance3D.new()
 	mm.multimesh=multi
-	mm.material_override=mat(ground_colors[track].lightened(0.23))
+	mm.material_override=mat(ground_colors[track].darkened(0.10))
 	mm.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	course.add_child(mm)
 	# Authored procedural challenge sections: narrow alternating openings, logs,
@@ -330,17 +344,21 @@ func build_course() -> void:
 			var coin:=mesh_node(course,token,Vector3(curve(td)+tx,height(td)+0.8,-td),mat(Color("#eab951"),0.27))
 			coin.rotation.x=PI/2
 			obstacles.append({"d":td,"x":tx,"kind":"coin","node":coin,"used":false,"width":0.78})
-	build_gate(LENGTHS[track],felt,roof,bark)
+	build_gate(12.0,felt,roof,bark,false)
+	build_gate(LENGTHS[track],felt,roof,bark,true)
+	build_festival(felt,bark)
+
 	player=Horse.new()
 	course.add_child(player)
-	player.build(Color("#9c6037"),Color("#146867"),7,horse_variant)
-	for i in range(0 if online else 5):
+	player.build(Color("#9c6037"),RIDER_COLORS[rider_variant],7,horse_variant)
+	for i in range(0 if online else 7):
 		var h:=Horse.new()
 		course.add_child(h)
 		var colors: Array[Color]=[Color("#4b3a32"),Color("#c1a17c"),Color("#a54d2f"),Color("#d1c6ab"),Color("#43474a")]
-		h.build(colors[i],Color.from_hsv(0.03+0.17*i,0.66,0.7),i+1,i%4)
-		h.set_meta("d",float(i+1)*1.7)
-		h.set_meta("x",float(i-2)*2.55)
+		h.build(colors[i%colors.size()],RIDER_COLORS[(i+1)%4],i+1,i%4)
+		h.set_meta("d",float(i/4)*2.8)
+		h.set_meta("current_v",0.0)
+		h.set_meta("x",float(i%4-2)*2.65)
 		h.set_meta("v",24.0+i*0.7)
 		rivals.append(h)
 	var particle:=GPUParticles3D.new()
@@ -441,18 +459,93 @@ func build_ger(p:Vector3,felt:Material,roof:Material,bark:Material)->void:
 	box(course,p+Vector3(0,0.68,2.48),Vector3(0.8,1.35,0.14),bark)
 	box(course,p+Vector3(0,1.72,0),Vector3(0.1,0.1,5.1),roof)
 
-func build_gate(d:float,felt:Material,roof:Material,bark:Material)->void:
+func flag(parent:Node3D,p:Vector3,c:Color,height_m:=3.6)->void:
+	var pole:=mat(Color("#ad7b38"),0.42)
+	box(parent,p+Vector3(0,height_m/2,0),Vector3(0.09,height_m,0.09),pole)
+	var plane:=PlaneMesh.new()
+	plane.size=Vector2(0.96,1.7)
+	plane.orientation=PlaneMesh.FACE_Z
+	plane.subdivide_width=10
+	plane.subdivide_depth=10
+	var cloth:=ShaderMaterial.new()
+	cloth.shader=preload("res://pennant.gdshader")
+	cloth.set_shader_parameter("cloth_color",c)
+	mesh_node(parent,plane,p+Vector3(0.48,height_m-0.93,0),cloth)
+	ball(parent,p+Vector3(0,height_m,0),Vector3(0.24,0.24,0.24),mat(Color("#efbd52"),0.3))
+
+func build_gate(d:float,_felt:Material,_roof:Material,_bark:Material,finish:bool=true)->void:
 	var x:=curve(d)
+	var y:=height(d)
+	var blue:=mat(Color("#154d96"),0.48)
+	var gold:=mat(Color("#e5b24b"),0.40)
+	var red:=mat(Color("#b5292a"),0.62)
 	for side in [-1,1]:
-		box(course,Vector3(x+side*7.2,2.5,-d),Vector3(0.24,5.0,0.24),bark)
-	box(course,Vector3(x,4.65,-d),Vector3(14.5,1.1,0.25),roof)
+		var xx:float=x+side*7.2
+		box(course,Vector3(xx,y+2.75,-d),Vector3(0.65,5.5,0.65),red)
+		box(course,Vector3(xx,y+0.3,-d),Vector3(1.1,0.6,1.0),gold)
+		for i in range(1,6):
+			box(course,Vector3(xx,y+0.76*i,-d),Vector3(0.73,0.105,0.73),gold)
+		flag(course,Vector3(xx+side*0.6,y,-d),Color("#b92c2c"),7.2)
+	# Architectural timber race arch with blue panel and geometric golden adornment.
+	box(course,Vector3(x,y+5.05,-d),Vector3(15.4,1.25,0.48),blue)
+	box(course,Vector3(x,y+5.71,-d),Vector3(15.8,0.19,0.56),gold)
+	box(course,Vector3(x,y+4.39,-d),Vector3(15.8,0.19,0.56),gold)
+	for side in [-1,1]:
+		for i in range(4):
+			var xx:float=x+side*(4.5+i*0.60)
+			var gem:=box(course,Vector3(xx,y+5.04,-d+0.27),Vector3(0.30,0.30,0.09),gold)
+			gem.rotation.z=PI/4
 	var lab:=Label3D.new()
-	lab.text="БАРИА  •  FINISH"
-	lab.font_size=88
-	lab.pixel_size=0.018
-	lab.position=Vector3(x,4.65,-d+0.17)
-	lab.modulate=Color.WHITE
+	lab.text="ХҮЛЭГ  •  БАРИА" if finish else "ХҮЛЭГ  •  ГАРАА"
+	lab.font_size=100
+	lab.pixel_size=0.013
+	lab.position=Vector3(x,y+5.05,-d+0.28)
+	lab.modulate=Color("#ffd36a")
 	course.add_child(lab)
+
+func build_festival(felt:Material,bark:Material)->void:
+	var red:=mat(Color("#bc292b"))
+	var blue:=mat(Color("#0752a4"))
+	var gold:=mat(Color("#eaba52"))
+	var white:=mat(Color("#f3e9d3"))
+	var crowd_colors:=[red,blue,gold,mat(Color("#177644")),white]
+	# Naadam pennants, safety rail and Mongolian ger villages along each stage.
+	for d in range(0,int(LENGTHS[track])+1,9):
+		var z:=float(d)
+		for side in [-1,1]:
+			var xx:float=curve(z)+side*7.85
+			var yy:=height(z)
+			var rail:=box(course,Vector3(xx,yy+0.37,-z),Vector3(0.38,0.58,7.5),red if int(d/9)%2==0 else white)
+			rail.rotation.y=-atan2(curve(z+2)-curve(z),2)
+			if d%36==0:
+				flag(course,Vector3(xx+side*1.0,yy,-z),Color("#cf292d") if int(d/36)%2==0 else Color("#0753b5"))
+	# Grandstands at start and finish, colored spectator silhouettes.
+	for z in [8.0,LENGTHS[track]-24.0]:
+		for side in [-1,1]:
+			var center:=Vector3(curve(z)+side*12.5,height(z),-z)
+			for tier in range(3):
+				box(course,center+Vector3(side*tier*1.4,0.35+tier*0.6,0),Vector3(1.65,0.7,16.0),blue if tier%2==0 else red)
+				for j in range(13):
+					var p:=center+Vector3(side*tier*1.4,0.9+tier*0.6,-7.0+j*1.1)
+					ball(course,p,Vector3(0.40,0.92,0.40),crowd_colors[(j+tier)%crowd_colors.size()])
+					ball(course,p+Vector3(0,0.55,0),Vector3(0.25,0.27,0.25),mat(Color("#b9835a")))
+			for zz in [-7.5,7.5]:
+				box(course,center+Vector3(side*1.4,2.7,zz),Vector3(0.13,5.4,0.13),gold)
+			box(course,center+Vector3(side*1.4,5.2,0),Vector3(5.2,0.18,17.0),blue)
+			box(course,center+Vector3(side*1.4,5.12,0),Vector3(5.3,0.10,17.1),gold)
+			if track!=4:
+				build_ger(center+Vector3(side*9.0,0,-10),felt,red,bark)
+	if track==4:
+		# Stylized Ulaanbaatar skyline and windows, original geometry.
+		var concrete:=mat(Color("#8a9aaa"))
+		var glass:=mat(Color("#2d658f"),0.22)
+		for d in range(40,int(LENGTHS[track]),45):
+			for side in [-1,1]:
+				var xx:float=curve(d)+side*rng.randf_range(25,55)
+				var h:=rng.randf_range(8,29)
+				box(course,Vector3(xx,h/2,-d),Vector3(8,h,10),concrete)
+				for j in range(1,int(h/3)):
+					box(course,Vector3(xx,3.0*j,-d+5.02),Vector3(7.2,1.25,0.04),glass)
 
 func build_ui()->void:
 	screen=CanvasLayer.new()
@@ -468,17 +561,35 @@ func build_ui()->void:
 	hud.add_theme_constant_override("shadow_offset_x",2)
 	hud.add_theme_constant_override("shadow_offset_y",2)
 	root.add_child(hud)
+	hud.hide()
+	game_hud=DerbyHUD.new()
+	game_hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	root.add_child(game_hud)
+	game_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	game_hud.hide()
+	pause_button=Button.new()
+	pause_button.text="Ⅱ"
+	pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pause_button.offset_left=-74
+	pause_button.offset_right=-25
+	pause_button.offset_top=24
+	pause_button.offset_bottom=75
+	pause_button.pressed.connect(toggle_pause)
+	root.add_child(pause_button)
+	pause_button.hide()
 	progress_bar=ProgressBar.new()
 	progress_bar.position=Vector2(30,88)
 	progress_bar.size=Vector2(272,10)
 	progress_bar.show_percentage=false
 	root.add_child(progress_bar)
+	progress_bar.hide()
 	fuel_bar=ProgressBar.new()
 	fuel_bar.position=Vector2(30,104)
 	fuel_bar.size=Vector2(272,9)
 	fuel_bar.show_percentage=false
 	fuel_bar.value=100
 	root.add_child(fuel_bar)
+	fuel_bar.hide()
 	difficulty_hint=Label.new()
 	difficulty_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	difficulty_hint.position+=Vector2(-270,-80)
@@ -501,38 +612,46 @@ func build_ui()->void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	center.offset_left=25
 	center.offset_right=645
-	center.offset_top=-300
-	center.offset_bottom=300
+	center.offset_top=-355
+	center.offset_bottom=355
 	root.add_child(center)
 	center.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	panel=PanelContainer.new()
 	panel.custom_minimum_size=Vector2(600,430)
 	var style:=StyleBoxFlat.new()
-	style.bg_color=Color(0.045,0.14,0.12,0.91)
-	style.border_color=Color("#d5a75f")
+	style.bg_color=Color(0.015,0.055,0.145,0.95)
+	style.border_color=Color("#e5b54e")
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(24)
 	style.content_margin_left=40
 	style.content_margin_right=40
-	style.content_margin_top=28
-	style.content_margin_bottom=28
+	style.content_margin_top=18
+	style.content_margin_bottom=18
 	panel.add_theme_stylebox_override("panel",style)
 	center.add_child(panel)
 	var col:=VBoxContainer.new()
-	col.add_theme_constant_override("separation",9)
+	col.add_theme_constant_override("separation",7)
 	panel.add_child(col)
 	var eyebrow:=Label.new()
-	eyebrow.text="MONGOLIAN  ARCADE  RACING   /   3D EDITION"
+	eyebrow.text="МОНГОЛЫН ХУРДАН МОРИНЫ УРАЛДААН  /  3D"
 	eyebrow.modulate=Color("#e9bb79")
 	eyebrow.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(eyebrow)
 	menu_title=Label.new()
 	menu_title.text="ХҮЛЭГ"
 	menu_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	menu_title.add_theme_font_size_override("font_size",66)
+	var headline:=SystemFont.new()
+	headline.font_names=PackedStringArray(["Arial Black","Arial","DejaVu Sans"])
+	headline.font_weight=900
+	headline.font_italic=true
+	menu_title.add_theme_font_override("font",headline)
+	menu_title.add_theme_font_size_override("font_size",76)
+	menu_title.add_theme_color_override("font_color",Color("#ffc64b"))
+	menu_title.add_theme_color_override("font_shadow_color",Color("#0b4b96"))
+	menu_title.add_theme_constant_override("shadow_offset_y",4)
 	col.add_child(menu_title)
 	menu_sub=Label.new()
-	menu_sub.text="Талын салхийг гүйц."
+	menu_sub.text="ДАВХИ  •  ТОЙР  •  ТҮРҮҮЛ"
 	menu_sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	menu_sub.add_theme_font_size_override("font_size",24)
 	col.add_child(menu_sub)
@@ -548,19 +667,33 @@ func build_ui()->void:
 	horse_details.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	horse_details.modulate=Color("#e9bb79")
 	col.add_child(horse_details)
-	track_row=HBoxContainer.new()
-	track_row.alignment=BoxContainer.ALIGNMENT_CENTER
-	col.add_child(track_row)
-	for i in range(3):
-		var b:=Button.new()
-		b.text=NAMES[i]
-		b.custom_minimum_size=Vector2(160,48)
-		b.pressed.connect(select_track.bind(i))
-		track_row.add_child(b)
+	rider_choice=OptionButton.new()
+	rider_choice.custom_minimum_size=Vector2(0,42)
+	for i in range(RIDER_NAMES.size()):
+		rider_choice.add_item(RIDER_NAMES[i],i)
+	rider_choice.select(rider_variant)
+	rider_choice.item_selected.connect(select_rider)
+	col.add_child(rider_choice)
+	var course_choice:=OptionButton.new()
+	course_choice.custom_minimum_size=Vector2(0,42)
+	for i in range(NAMES.size()):
+		course_choice.add_item(NAMES[i],i)
+	course_choice.select(track)
+	course_choice.item_selected.connect(select_track)
+	col.add_child(course_choice)
 	play_button=Button.new()
 	play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ  →"
 	play_button.custom_minimum_size=Vector2(0,60)
 	play_button.add_theme_font_size_override("font_size",22)
+	var primary:=StyleBoxFlat.new()
+	primary.bg_color=Color("#ffbe39")
+	primary.set_corner_radius_all(12)
+	primary.set_border_width_all(2)
+	primary.border_color=Color("#ffe3a0")
+	play_button.add_theme_stylebox_override("normal",primary)
+	play_button.add_theme_stylebox_override("hover",primary)
+	play_button.add_theme_color_override("font_color",Color("#12254a"))
+	play_button.add_theme_color_override("font_hover_color",Color("#12254a"))
 	play_button.pressed.connect(request_start)
 	col.add_child(play_button)
 	online_row=HBoxContainer.new()
@@ -599,6 +732,24 @@ func build_ui()->void:
 	help.add_theme_font_size_override("font_size",15)
 	col.add_child(help)
 
+func select_rider(i:int)->void:
+	rider_variant=clampi(i,0,3)
+	if state in ["menu","result"] and not online_started:
+		build_course()
+		place_camera(0,true)
+
+func toggle_pause()->void:
+	if online:
+		return
+	if state=="race":
+		state="paused"
+		notice.text="ТҮР ЗОГССОН"
+		pause_button.text="▶"
+	elif state=="paused":
+		state="race"
+		notice.text=""
+		pause_button.text="Ⅱ"
+
 func select_horse(i:int)->void:
 	horse_variant=clampi(i,0,HORSE_NAMES.size()-1)
 	horse_details.text=HORSE_STATS[horse_variant]
@@ -610,6 +761,7 @@ func select_track(i:int)->void:
 	if online and not multiplayer.is_server():
 		return
 	track=i
+	game_hud.route_offsets.clear()
 	build_course()
 	place_camera(0,true)
 	menu_sub.text=NAMES[i]+"  •  Талын салхийг гүйц."
@@ -629,35 +781,43 @@ func start()->void:
 	state="race"
 	countdown=3
 	panel.hide()
+	for h in rivals:
+		h.show()
+	game_hud.show()
+	pause_button.visible=not online
+	pause_button.text="Ⅱ"
 	get_viewport().gui_release_focus()
 	notice.text="3"
 	play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ  →"
 	menu_title.text="ХҮЛЭГ"
 
 func place_camera(delta:float,instant:bool=false)->void:
-	var p:=player.position+Vector3(0,3.4-air,6.2)
+	var p:=player.position+Vector3(0,2.65-air,3.8)
 	if state=="menu":
-		p=player.position+Vector3(-5.4,2.65,-4.6)
+		p=player.position+Vector3(-3.7,2.0,-3.6)
 	if instant:
 		camera.position=p
 	else:
 		camera.position=camera.position.lerp(p,clampf(delta*6,0,1))
 	if state=="menu":
-		camera.look_at(player.position+Vector3(2.8,1.25,2.0),Vector3.UP)
+		camera.look_at(player.position+Vector3(1.90,1.40,-1.75),Vector3.UP)
 	else:
-		camera.look_at(player.position+Vector3(0,1.5-air,-5.4),Vector3.UP)
-	camera.fov=lerpf(camera.fov,73+speed*0.20,clampf(delta*4,0,1))
+		camera.look_at(player.position+Vector3(0,1.5-air,-9.2),Vector3.UP)
+	camera.fov=lerpf(camera.fov,58.0 if state=="menu" else 68+speed*0.20,clampf(delta*4,0,1))
+	if instant and state=="menu":
+		camera.fov=58
 
 func position_horses(delta:float,turn:float)->void:
 	player.position=Vector3(curve(distance)+lateral,height(distance)+0.12+air,-distance)
 	player.rotation.y=-atan2(curve(distance+2)-curve(distance),2.0)-turn*0.13
 	player.animate(delta,speed,air>0,turn,vert)
 	for h in rivals:
+		h.visible=state!="menu"
 		var d:float=h.get_meta("d")
 		var x:float=h.get_meta("x")
 		h.position=Vector3(curve(d)+x,height(d)+0.12,-d)
 		h.rotation.y=-atan2(curve(d+2)-curve(d),2.0)
-		h.animate(delta,h.get_meta("v") if state=="race" else 0.0,false,0.0)
+		h.animate(delta,float(h.get_meta("current_v",0.0)) if state=="race" else 0.0,false,0.0)
 
 func _input(event:InputEvent)->void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -675,7 +835,7 @@ func _input(event:InputEvent)->void:
 			elif state=="result":
 				state="menu"
 				menu_title.text="ХҮЛЭГ"
-				menu_sub.text="Талын салхийг гүйц."
+				menu_sub.text="ДАВХИ  •  ТОЙР  •  ТҮРҮҮЛ"
 		elif event.keycode==KEY_ENTER and state=="menu":
 			request_start()
 
@@ -683,6 +843,9 @@ func _input(event:InputEvent)->void:
 		jump_buffer=0.25
 
 func _process(delta:float)->void:
+	if game_hud:
+		game_hud.visible=state in ["race","paused"]
+		game_hud.queue_redraw()
 	if state=="race":
 		race_step(minf(delta,0.05))
 	if online and connected and online_started and state in ["race","result"]:
@@ -690,9 +853,9 @@ func _process(delta:float)->void:
 		if net_tick>=0.065:
 			net_tick=0
 			if multiplayer.is_server():
-				_receive_snapshot.rpc(multiplayer.get_unique_id(),race_id,distance,lateral,air,speed,state=="result",horse_variant)
+				_receive_snapshot.rpc(multiplayer.get_unique_id(),race_id,distance,lateral,air,speed,state=="result",horse_variant,rider_variant)
 			else:
-				_submit_snapshot.rpc_id(1,race_id,distance,lateral,air,speed,state=="result",horse_variant)
+				_submit_snapshot.rpc_id(1,race_id,distance,lateral,air,speed,state=="result",horse_variant,rider_variant)
 		update_remote(delta)
 	place_camera(delta)
 	for o in obstacles:
@@ -771,7 +934,9 @@ func race_step(delta:float)->void:
 	for h in rivals:
 		var d:float=h.get_meta("d")
 		var x:float=h.get_meta("x")
-		d+=delta*(float(h.get_meta("v"))+sin(clock*0.7+x)*1.6)
+		var opponent_v:=lerpf(float(h.get_meta("current_v",0.0)),float(h.get_meta("v"))+sin(clock*0.7+x)*1.6,delta*1.4)
+		h.set_meta("current_v",opponent_v)
+		d+=delta*opponent_v
 		h.set_meta("d",d)
 		h.set_meta("x",clampf(x+sin(clock*0.65+x)*delta*0.50,-5.8,5.8))
 		if d>distance:
@@ -785,7 +950,25 @@ func race_step(delta:float)->void:
 	toast_time-=delta
 	if toast_time<=0 and clock>0.8:
 		notice.text=""
-	hud.text="ХҮЛЭГ  /  %s\n%02d КМ/Ц    БАЙР %d/%d    ЗАМ %d%%    ЭРЧ %d%%    ШАГАЙ %d"%[NAMES[track],roundi(speed*3.6),rank,(remote_horses.size()+1 if online else 6),mini(100,roundi(distance/LENGTHS[track]*100)),roundi(energy),score]
+	hud.text="ХҮЛЭГ  /  %s\n%02d КМ/Ц    БАЙР %d/%d    ЗАМ %d%%    ЭРЧ %d%%    ШАГАЙ %d"%[NAMES[track],roundi(speed*3.6),rank,(remote_horses.size()+1 if online else 8),mini(100,roundi(distance/LENGTHS[track]*100)),roundi(energy),score]
+	game_hud.rank=rank
+	game_hud.racers=(remote_horses.size()+1 if online else 8)
+	game_hud.elapsed=clock
+	game_hud.speed=speed
+	game_hud.energy=energy
+	game_hud.tokens=score
+	game_hud.jumping=air>0.03
+	game_hud.race_name=NAMES[track]
+	game_hud.online=online
+	game_hud.progress=clampf(distance/LENGTHS[track],0.0,1.0)
+	game_hud.marker_data.clear()
+	if game_hud.route_offsets.size()==0:
+		for i in range(81):
+			game_hud.route_offsets.append(curve(LENGTHS[track]*float(i)/80.0)*4.6)
+	for h in rivals:
+		game_hud.marker_data.append(clampf(float(h.get_meta("d"))/LENGTHS[track],0,1))
+	for id in remote_snapshots:
+		game_hud.marker_data.append(clampf(float(remote_snapshots[id].d)/LENGTHS[track],0,1))
 	progress_bar.value=clampf(distance/LENGTHS[track]*100,0,100)
 	fuel_bar.value=energy
 	difficulty_hint.text=""
@@ -795,6 +978,8 @@ func race_step(delta:float)->void:
 			break
 	if distance>=LENGTHS[track]:
 		state="result"
+		game_hud.hide()
+		pause_button.hide()
 		dust.emitting=false
 		panel.show()
 		menu_title.text="ТҮРҮҮ МОРЬ!" if rank==1 else "%d-Р БАЙР"%rank
@@ -865,6 +1050,8 @@ func leave_online()->void:
 	remote_horses.clear()
 	remote_snapshots.clear()
 	state="menu"
+	game_hud.hide()
+	pause_button.hide()
 	difficulty_hint.text=""
 	panel.show()
 	notice.text=""
@@ -874,7 +1061,7 @@ func leave_online()->void:
 	play_button.disabled=false
 	play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ  →"
 	menu_title.text="ХҮЛЭГ"
-	menu_sub.text="Талын салхийг гүйц."
+	menu_sub.text="ДАВХИ  •  ТОЙР  •  ТҮРҮҮЛ"
 	net_status.text="SINGLE PLAYER  •  HARD MODE"
 	build_course()
 
@@ -911,6 +1098,7 @@ func _begin_online(selected_track:int,round_id:int)->void:
 	if selected_track<0 or selected_track>=NAMES.size():
 		return
 	track=selected_track
+	game_hud.route_offsets.clear()
 	race_id=round_id
 	online_started=true
 	play_button.disabled=false
@@ -922,7 +1110,7 @@ func _begin_online(selected_track:int,round_id:int)->void:
 		get_tree().quit(0 if remote_horses.size()>0 else 2)
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
-func _submit_snapshot(round_id:int,d:float,x:float,j:float,v:float,finished:bool,variant:int)->void:
+func _submit_snapshot(round_id:int,d:float,x:float,j:float,v:float,finished:bool,variant:int,character:int)->void:
 	if not multiplayer.is_server() or not online_started or round_id!=race_id:
 		return
 	var id:=multiplayer.get_remote_sender_id()
@@ -934,16 +1122,16 @@ func _submit_snapshot(round_id:int,d:float,x:float,j:float,v:float,finished:bool
 		var old:Dictionary=remote_snapshots[id]
 		if d<float(old.d)-1.0 or d-float(old.d)>90:
 			return
-	_receive_snapshot.rpc(id,round_id,d,x,j,v,finished and d>=LENGTHS[track],clampi(variant,0,3))
+	_receive_snapshot.rpc(id,round_id,d,x,j,v,finished and d>=LENGTHS[track],clampi(variant,0,3),clampi(character,0,3))
 
 @rpc("authority","call_local","unreliable_ordered",1)
-func _receive_snapshot(id:int,round_id:int,d:float,x:float,j:float,v:float,finished:bool,variant:int)->void:
+func _receive_snapshot(id:int,round_id:int,d:float,x:float,j:float,v:float,finished:bool,variant:int,character:int)->void:
 	if round_id!=race_id or id==multiplayer.get_unique_id() or not online_started:
 		return
 	if not remote_horses.has(id):
 		var h:=Horse.new()
 		course.add_child(h)
-		h.build(Color("#a06c43"),Color.from_hsv(float(id%10)/10.0,0.7,0.8),id%99,clampi(variant,0,3))
+		h.build(Color("#a06c43"),RIDER_COLORS[clampi(character,0,3)],id%99,clampi(variant,0,3))
 		h.position=Vector3(curve(d)+x,height(d)+j+0.12,-d)
 		remote_horses[id]=h
 	remote_snapshots[id]={"d":d,"x":x,"j":j,"v":v,"finished":finished}

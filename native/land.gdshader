@@ -6,6 +6,7 @@ uniform sampler2D normal_texture : hint_normal, filter_linear_mipmap_anisotropic
 uniform float tile_size = 2.6;
 uniform float grain = 0.16;
 uniform bool use_normal = false;
+uniform float snow = 0.0;
 varying vec3 world;
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
@@ -18,7 +19,7 @@ void fragment(){
 	vec2 uv=world.xz/tile_size;
 	vec3 fine=texture(ground_texture,uv).rgb;
 	vec3 coarse=texture(ground_texture,uv*0.23+vec2(0.37,0.52)).rgb;
-	ALBEDO=base_color.rgb*mix(fine,coarse,0.24)*(0.85+broad*0.30);
+	ALBEDO=mix(base_color.rgb*mix(fine,coarse,0.24)*(0.85+broad*0.30),vec3(0.84,0.91,0.97)*(0.84+broad*0.18),snow);
 	ROUGHNESS=0.90;
 	if(use_normal){
 		NORMAL_MAP=texture(normal_texture,uv).rgb;

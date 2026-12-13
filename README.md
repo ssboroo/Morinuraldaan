@@ -32,3 +32,9 @@ Godot 4.4.1 төсөл `native/` хавтаст бий. Бүрэн 3D camera, г
 - Four selectable rigged horse models, each with a single-player stat profile. Online retains balanced performance and syncs appearance.
 - Rigged human mounted with a custom seated pose, arm/leg/head rotations, saddle-relative movement. Textured pine and fallen-log assets; photogrammetry rock; animated water.
 - Jump regression: `godot --headless --path native -- --jump-test` checks a zero-stamina jump actually clears a log and exceeds 1.8m.
+
+## V5 — ХҮЛЭГ / Naadam Edition
+- Original Mongolian deel outfit geometry attached to humanoid bones: high collar, asymmetric wrap, sash, geometric gold trim, sleeves, riding boots and rounded Mongolian toortsog. Four rider colors.
+- Blue/gold race HUD: position, elapsed time, speed, stamina, pickup count and route progress minimap. 8 single-player racers.
+- Festival gateway, waving pennants, red/white course rails, grandstands and ger camps. Five courses: steppe, Gobi, snowy Khuvsgul, Naadam camp, stylized Ulaanbaatar.
+- Live 3D title preview; the game remains named ХҮЛЭГ. The reference art is a visual direction, not a pre-rendered representation of actual gameplay.
