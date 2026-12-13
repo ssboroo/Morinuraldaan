@@ -246,6 +246,7 @@ func _ready() -> void:
 		race_step(0.6)
 		assert(notice.text=="ЯВ!")
 		race_step(0.2)
+		race_step(0.2)
 		assert(clock>0 and countdown<=0)
 		print("RACE FLOW TEST OK  grid=",start_lanes.size()," rivals=",rivals.size())
 		get_tree().quit(0)
