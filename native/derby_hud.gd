@@ -9,6 +9,10 @@ var remaining:=900.0
 var tokens:=0
 var jumping:=false
 var race_name:=""
+var horse_name:="ХҮРЭН"
+var horse_tag:="НААДМЫН ХУРД"
+var countdown:=0.0
+var free_ride:=false
 var online:=false
 var marker_data:Array[float]=[]
 var route_offsets:Array[float]=[]
@@ -32,59 +36,87 @@ func label(s:String,p:Vector2,px:int,c:Color=Color("#f5f1e8"),face:Font=null)->v
 func centered(s:String,x:float,y:float,px:int,c:Color=Color("#f5f1e8"),face:Font=null)->void:
 	var f:=face if face else sans
 	label(s,Vector2(x-f.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x/2,y),px,c,f)
+func panel(rect:Rect2,fill:Color=Color(0.025,0.035,0.032,0.78),line:Color=Color(0.82,0.69,0.43,0.62))->void:
+	draw_rect(rect,fill,true)
+	draw_rect(rect,line,false,1.0,true)
 func _draw()->void:
 	var w:=size.x
 	var h:=size.y
 	if w<300 or h<250:return
-	# Minimal broadcast composition: floating typography, no opaque panels.
-	label("%02d"%rank,Vector2(38,78),62,gold,serif)
-	label("/ %02d"%racers,Vector2(124,71),29,white,serif)
-	label("БАЙР",Vector2(126,94),12,muted)
-	draw_line(Vector2(40,104),Vector2(118,104),gold,2,true)
-	centered(race_name,w/2,37,21,white,serif)
-	var x0:=w/2-190.0
-	var x1:=w/2+190.0
-	draw_line(Vector2(x0,63),Vector2(x1,63),Color(0,0,0,0.6),5,true)
-	draw_line(Vector2(x0,63),Vector2(x1,63),white,2,true)
-	draw_line(Vector2(x0,63),Vector2(lerpf(x0,x1,progress),63),gold,3,true)
+	var compact:=w<900
+	var left:=24.0 if compact else 38.0
+	# Broadcast header: race identity, position and live timing.
+	panel(Rect2(left-12,18,compact?178:212,92))
+	label("БАЙР",Vector2(left,43),11,muted)
+	label("%02d"%rank,Vector2(left,94),58,gold,serif)
+	label("/ %02d"%racers,Vector2(left+83,91),25,white,serif)
+	var time_text:="%02d:%02d.%02d"%[int(elapsed)/60,int(elapsed)%60,int(fmod(elapsed,1.0)*100)]
+	panel(Rect2(w-190,18,166,68))
+	centered(time_text,w-107,64,32,white,serif)
+	centered("УРАЛДААНЫ ЦАГ",w-107,79,9,muted)
+	centered(race_name,w*0.5,39,19,white,serif)
+	centered(horse_name+"  ·  "+horse_tag,w*0.5,59,10,gold)
+	# Long-form course progress with competitor positions.
+	var x0:=w*0.5-compact?120.0:190.0
+	var x1:=w*0.5+compact?120.0:190.0
+	draw_line(Vector2(x0,88),Vector2(x1,88),Color(0,0,0,0.65),6,true)
+	draw_line(Vector2(x0,88),Vector2(x1,88),Color(0.9,0.88,0.82,0.72),1.2,true)
+	draw_line(Vector2(x0,88),Vector2(lerpf(x0,x1,clampf(progress,0,1)),88),gold,3,true)
 	for t in marker_data:
-		draw_circle(Vector2(lerpf(x0,x1,t),63),3,white)
-	draw_circle(Vector2(lerpf(x0,x1,progress),63),5,gold)
-	centered("%.2f КМ · БАРИА ХҮРТЭЛ"%maxf(0,remaining/1000.0),w/2,84,12,muted)
-	var total:=int(elapsed)
-	var time_text:="%02d:%02d.%02d"%[total/60,total%60,int(fmod(elapsed,1.0)*100)]
-	label(time_text,Vector2(w-42-serif.get_string_size(time_text,HORIZONTAL_ALIGNMENT_LEFT,-1,39).x,69),39,white,serif)
-	if online: label("● ONLINE",Vector2(w-120,96),12,Color("#94e4ad"))
-	var center:=Vector2(107,h-91)
+		draw_circle(Vector2(lerpf(x0,x1,t),88),3.5,white)
+	draw_circle(Vector2(lerpf(x0,x1,clampf(progress,0,1)),88),5.5,gold)
+	centered("%.2f КМ  /  ҮЛДСЭН ЗАМ"%maxf(0,remaining/1000.0),w*0.5,108,10,muted)
+	if online:
+		label("● ONLINE",Vector2(w-105,108),10,Color("#94e4ad"))
+	# Lower-left speedometer and stamina, contained in a safe-margin panel.
+	var dial:=Vector2(left+72,h-112)
+	panel(Rect2(left-12,h-218,176,196),Color(0.018,0.026,0.024,0.76),Color(0.82,0.69,0.43,0.42))
 	var a0:=PI*0.98
 	var a1:=PI*2.02
-	draw_arc(center,62,a0,a1,48,Color(0,0,0,0.6),7,true)
-	draw_arc(center,62,a0,a1,48,Color(0.9,0.9,0.85,0.5),2,true)
-	if speed>0.1:draw_arc(center,62,a0,lerpf(a0,a1,clampf(speed/15.0,0,1)),48,gold,5,true)
+	draw_arc(dial,59,a0,a1,56,Color(0,0,0,0.75),9,true)
+	draw_arc(dial,59,a0,a1,56,Color(0.9,0.88,0.82,0.45),2,true)
+	if speed>0.1:
+		draw_arc(dial,59,a0,lerpf(a0,a1,clampf(speed/15.0,0,1)),56,gold,5,true)
 	for i in range(9):
 		var a:=lerpf(a0,a1,float(i)/8)
 		var dir:=Vector2(cos(a),sin(a))
-		draw_line(center+dir*51,center+dir*57,white,1.5,true)
-	centered("%02d"%roundi(speed*3.6),center.x,h-92,45,white,serif)
-	centered("КМ/Ц",center.x,h-71,12,white)
-	label("ЭРЧ",Vector2(37,h-45),11,muted)
-	draw_line(Vector2(80,h-49),Vector2(224,h-49),Color(0,0,0,0.65),8,true)
-	draw_line(Vector2(80,h-49),Vector2(80+144*energy/100.0,h-49),gold,5,true)
-	# Real point-to-point course, not a decorative closed circuit.
+		draw_line(dial+dir*51,dial+dir*57,white,1.5,true)
+	centered("%02d"%roundi(speed*3.6),dial.x,dial.y+2,39,white,serif)
+	centered("КМ/Ц",dial.x,dial.y+20,10,muted)
+	label("ЭРЧ",Vector2(left,h-42),10,muted)
+	draw_line(Vector2(left+43,h-46),Vector2(left+157,h-46),Color(0,0,0,0.75),8,true)
+	draw_line(Vector2(left+43,h-46),Vector2(left+43+114*clampf(energy/100.0,0,1),h-46),gold,5,true)
+	# Right-side course map and hazard markers.
+	var map_x:=w-65.0
+	var map_top:=h-206.0
+	panel(Rect2(w-128,h-225,112,216),Color(0.018,0.026,0.024,0.72),Color(0.82,0.69,0.43,0.36))
+	label("ЗАМЫН ЗУРАГ",Vector2(w-116,h-205),9,muted)
 	var route:=PackedVector2Array()
 	for i in range(81):
 		var t:=float(i)/80
-		var x:float=clampf(route_offsets[i],-65,65) if route_offsets.size()==81 else sin(t*TAU)*40
-		route.append(Vector2(w-110+x,h-40-t*142))
-	draw_polyline(route,Color(0,0,0,0.7),6,true)
-	draw_polyline(route,white,2.6,true)
-	for t in marker_data:draw_circle(route[clampi(roundi(t*80),0,80)],3.5,white)
-	var mark:=route[clampi(roundi(progress*80),0,80)]
-	draw_circle(mark,6.5,Color("#342716"))
+		var x:float=clampf(route_offsets[i],-24,24) if route_offsets.size()==81 else sin(t*TAU)*15
+		route.append(Vector2(map_x+x,map_top+12+t*154))
+	draw_polyline(route,Color(0,0,0,0.8),6,true)
+	draw_polyline(route,white,2.0,true)
+	for t in marker_data:
+		var p:=route[clampi(roundi(t*80),0,80)]
+		draw_circle(p,3,Color("#f4eee0"))
+	var mark:=route[clampi(roundi(clampf(progress,0,1)*80),0,80)]
+	draw_circle(mark,7,Color("#332516"))
 	draw_circle(mark,4.5,gold)
 	var end:=route[80]
 	for y in range(3):
 		for x in range(4):
-			draw_rect(Rect2(end+Vector2(x*4,y*4-14),Vector2(4,4)),white if (x+y)%2==0 else Color("#161616"))
-	centered("SPACE   ҮСРЭХ     ·     SHIFT   ЭРЧ",w/2,h-33,14,gold if jumping else white)
-	label("◆ %02d"%tokens,Vector2(w-101,h-205),14,gold)
+			draw_rect(Rect2(end+Vector2(x*3,y*3-10),Vector2(3,3)),white if (x+y)%2==0 else Color("#161616"))
+	# Countdown is a cinematic start-card, not a plain floating text label.
+	if countdown>0.0:
+		var n:=3 if countdown>2.2 else (2 if countdown>1.2 else (1 if countdown>0.2 else 0))
+		var word:="ЯВ!" if n==0 else str(n)
+		var pulse:=1.0+0.10*sin((3.2-countdown)*TAU*1.4)
+		var center:=Vector2(w*0.5,h*0.43)
+		draw_circle(center,70*pulse,Color(0.02,0.025,0.02,0.38))
+		draw_arc(center,76,0,TAU,96,gold,2.5,true)
+		centered(word,center.x,center.y+22,78 if n>0 else 58,gold,serif)
+		centered("ГАРААНЫ ШУГАМ",center.x,center.y+58,13,white)
+	# Keyboard guide is intentionally quiet and never competes with the race.
+	centered("W / ↑  ХУРД     A D / ← →  ЧИГЛЭЛ     SPACE  ҮСРЭХ     SHIFT  ЭРЧ",w*0.5,h-16,10,muted)
