@@ -318,6 +318,8 @@ func _ready() -> void:
 	if "--race-flow-test" in OS.get_cmdline_user_args():
 		start()
 		assert(state=="race" and countdown>3.0 and rivals.size()==RACE_COUNTS[track]-1)
+		assert(game_hud.countdown>3.0 and game_hud.race_name==NAMES[track] and game_hud.horse_name==HORSE_NAMES[horse_variant])
+		assert(camera.fov==52.0,"Starting-grid cinematic camera FOV was not applied")
 		var start_lanes:Dictionary={}
 		for h in rivals:
 			var lane:=snappedf(float(h.get_meta("x")),0.01)
@@ -1623,6 +1625,10 @@ func start()->void:
 	home.hide()
 	start_race_audio()
 	countdown=3.2
+	game_hud.countdown=countdown
+	game_hud.race_name=NAMES[track]
+	game_hud.horse_name=HORSE_NAMES[horse_variant]
+	game_hud.horse_tag=HORSE_STATS[horse_variant]
 	panel.hide()
 	for h in rivals:
 		h.show()
@@ -1636,6 +1642,7 @@ func start()->void:
 	play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ  →"
 	menu_title.text="ХҮЛЭГ"
 	menu_title.hide()
+	place_camera(0.0,true)
 
 func start_free_ride()->void:
 	if online:
