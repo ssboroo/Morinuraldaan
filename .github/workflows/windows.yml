@@ -5,8 +5,15 @@ on:
     paths:
       - 'native/**'
       - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'native/**'
+      - '.github/workflows/windows.yml'
 permissions:
   contents: read
+concurrency:
+  group: khuleg-windows-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: ubuntu-latest
@@ -31,6 +38,17 @@ jobs:
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --editor --import --quit
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --smoke-test
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --jump-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --ai-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --ui-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --scale-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --quality-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --free-ride-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --race-flow-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --audio-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --rig-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --crowd-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --finish-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --performance-test
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --export-release "Windows Desktop" ../dist/Khuleg.exe
           file dist/Khuleg.exe
       - uses: actions/upload-artifact@v4

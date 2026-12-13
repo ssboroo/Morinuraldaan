@@ -98,3 +98,66 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - Custom horse restores its original source proportions by applying the inverse of the initial 0.96/1.33/1.50 mesh-fitting factors, keeping its previous world height. Rider pelvis raised from 1.42 m to 1.70 m above ground, saddle scaled uniformly and positioned separately under the pelvis. Rider size 1.692 m standing-equivalent. Existing synchronized spine, reins, stirrups and animations preserved.
 - New scale regression explicitly verifies equal X/Y/Z scale on every placed static model, in addition to dimensions and mounted pelvis clearance. Jump, AI, smoke and UI regressions are unchanged.
 - Windows executable: Khuleg-Cinematic-Gold-V11.exe. Existing V9 optional model archive remains compatible. Actual mounted asset render checked from front and side; Windows native rendering and FPS are not verified in this environment.
+
+
+## V12 — Optimized Foundation
+
+- Preserves the V11 horse/rider proportions, saddle clearance, career progress, courses, and multiplayer implementation; V12 work is isolated on the `v12/optimized-foundation` branch.
+- Balanced rendering defaults for wider Windows GPU compatibility: 2048 directional shadow map (down from 4096), anisotropic filtering level 2, 60 FPS cap, VSync enabled, and a 60 Hz physics tick.
+- In-game Settings now offers persistent Low / Optimized / High presets. Low disables directional shadows and caps at 45 FPS; Optimized uses 2048 shadow resolution and a 60 FPS cap; High uses 4096 shadows and a 120 FPS cap. Camera visibility distance is adjusted per preset. The chosen preset is saved locally in `user://settings.cfg`.
+- Keeps the existing Godot Compatibility renderer and 1280×720 baseline. These are conservative defaults, not a claim of a measured FPS gain; actual frame-time profiling on target Windows hardware is still required.
+- Windows CI now runs the full existing regression set before export: `--smoke-test`, `--jump-test`, `--ai-test`, `--ui-test`, and `--scale-test`, `--quality-test`.
+- Windows x64 artifact: `Khuleg-Windows-x64` from the GitHub Actions run. The artifact is published only if every test and export step succeeds.
+
+
+## V12.1 — Free Ride Foundation
+
+- Adds a dedicated ЧӨЛӨӨТ УНАЛГА menu entry. It launches the selected existing course without a countdown, AI opponents, obstacle collisions, race finish or career unlock changes.
+- Free Ride retains the current horse/rider controls, acceleration, steering, stamina, jumping, camera and graphics presets. The course distance wraps to keep the ride going; Escape returns to the main menu.
+- Adds `--free-ride-test` to CI to check the mode remains active, AI riders stay hidden, course obstacles are disabled, and movement continues.
+- This is an endless ride over the existing authored race environments, not yet a seamless large-scale open world.
+
+
+## V12.2 — Race-first polish
+
+- Refined the starting grid into four clear lanes with safer spacing around the player, preserving the existing 8–16 horse tournament field.
+- Rebuilt the race countdown as a clear 3 → 2 → 1 → ЯВ! sequence with a brief visual pulse.
+- Added a speed-responsive chase camera: wider field of view at gallop speed, subtle turn framing, and a smoother trailing position.
+- Improved the horse lean into turns and added a short boost cue while spending stamina.
+- Added `--race-flow-test` to validate the starting field and countdown sequence before exporting Windows builds.
+- Focus remains on race quality; this does not claim new open-world terrain or measured FPS gains.
+
+## V12.3 — Competitive AI racecraft
+
+- Rival horses now evaluate passing lanes against both obstacle rows and nearby competitors, adding space-aware overtaking rather than selecting lanes from hazards alone.
+- AI rivals manage stamina: they conserve energy during normal pace and spend it to chase when behind or sprint in the final section.
+- This is a gameplay-system upgrade, not a claim of professional motion capture, photoreal assets, measured performance, or finished AAA production quality.
+- The Windows CI regression suite remains the acceptance gate; the new branch commit must pass the AI, race-flow, and export jobs before a Windows build is called verified.
+
+## V12.4 — Naadam atmosphere and finish presentation
+
+- Layered the authored horse/rider animation with speed-synchronized suspension, torso response, rider counter-lean and landing absorption. Existing imported rig animations remain responsible for the primary leg cycle; this is not motion-capture certification.
+- Added low-cost instanced roadside spectator silhouettes along the course. Existing Naadam rails, pennants, grandstands, gers and start/finish gates remain in place.
+- Added a procedural, dependency-free hoofbeat rhythm and soft wind loop. It follows race state, pauses with the game and stops at the finish.
+- Added a low three-quarter finish hero camera, a one-shot Naadam confetti burst and rider victory pose, medal-tier result wording and per-course personal-best time persistence.
+- Added `--finish-test` and `--performance-test` to Windows CI. The latter reports a headless 600-tick simulation timing and static-memory delta; it is not a rendered FPS or GPU benchmark.
+- Windows CI still must pass before a Windows x64 build is considered verified. Real GPU FPS, memory pressure and frame pacing require testing on target Windows hardware.
+
+## V12.5 — Rig pipeline, animated Naadam crowd and recorded-audio support
+
+- Repaired the Blender asset build: CI now calls the existing `custom_rider.py` instead of the missing `rig_mongol.py`, and the generated crowd asset is named `mongol-crowd.glb` to match the runtime preload.
+- The generated Mongolian rider GLB exports a seated skeleton with `Mounted_Idle` and `Mounted_Gallop` animation clips. Rider animation now receives subtle additive torso, head and rein-arm corrections during the race.
+- Roadside spectators now use the decimated textured Mongolian character mesh generated by the Blender pipeline when available. MultiMesh instances animate with individual body sway and bob; the low-detail capsule fallback remains only for local fallback/test situations.
+- Added `--rig-test` to validate every horse's Skeleton3D and Gallop clip plus the rider's skeleton and mounted animation clips.
+- Added `--crowd-test` to require the textured Mongolian crowd asset and verify the animated instancing path.
+- Added optional recorded-audio playback for `native/assets/audio/horse-gallop.ogg`, `naadam-crowd.ogg` and `crowd-cheer.ogg`. The CC0 Freesound sources and conversion steps are documented in `native/assets/audio/README.md`.
+- Important: the Freesound originals require interactive downloads, so these recordings are not bundled by CI yet. Until they are supplied, the procedural hoof/wind fallback is used. The audio routing test does not claim the real recordings are present.
+- Windows CI now includes rig, crowd and audio routing tests before export. Passing CI and a Windows hardware visual/audio test are still required before calling this release verified.
+
+## V12.6 — Cinematic Naadam start and broadcast HUD
+
+- Rebuilt the race HUD as a Mongolian-language broadcast overlay: live position, field size, race clock, horse name/type, course progress, remaining distance, speedometer, stamina and route map.
+- Added a centered animated 3–2–1–ЯВ! start card with gold ring and pulse treatment; the countdown remains synchronized to the race simulation.
+- Added a cinematic front-facing camera cut during the starting countdown so the player can see the full horse lineup before the camera transitions smoothly back to the chase view.
+- Added regression assertions for HUD data, countdown initialization and starting-camera framing in `--race-flow-test`.
+- V12.6 is committed on the draft PR branch only; V11 main remains unchanged. Windows CI and visual review are still pending.

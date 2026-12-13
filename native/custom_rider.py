@@ -150,6 +150,6 @@ spectator.select_set(True)
 modifier=spectator.modifiers.new("CrowdLod","DECIMATE")
 modifier.ratio=0.14
 bpy.ops.object.modifier_apply(modifier=modifier.name)
-crowd_path=str(Path(target).with_name("crowd.glb"))
+crowd_path=str(Path(target).with_name("mongol-crowd.glb"))
 bpy.ops.export_scene.gltf(filepath=crowd_path,export_format='GLB',export_animations=False)
 print("CROWD LOD READY",crowd_path)
