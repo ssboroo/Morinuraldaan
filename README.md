@@ -116,3 +116,13 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - Free Ride retains the current horse/rider controls, acceleration, steering, stamina, jumping, camera and graphics presets. The course distance wraps to keep the ride going; Escape returns to the main menu.
 - Adds `--free-ride-test` to CI to check the mode remains active, AI riders stay hidden, course obstacles are disabled, and movement continues.
 - This is an endless ride over the existing authored race environments, not yet a seamless large-scale open world.
+
+
+## V12.2 — Race-first polish
+
+- Refined the starting grid into four clear lanes with safer spacing around the player, preserving the existing 8–16 horse tournament field.
+- Rebuilt the race countdown as a clear 3 → 2 → 1 → ЯВ! sequence with a brief visual pulse.
+- Added a speed-responsive chase camera: wider field of view at gallop speed, subtle turn framing, and a smoother trailing position.
+- Improved the horse lean into turns and added a short boost cue while spending stamina.
+- Added `--race-flow-test` to validate the starting field and countdown sequence before exporting Windows builds.
+- Focus remains on race quality; this does not claim new open-world terrain or measured FPS gains.
