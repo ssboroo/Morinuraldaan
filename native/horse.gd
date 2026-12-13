@@ -37,6 +37,8 @@ var coat: Color
 var saddle_visual:Node3D
 var equipment_ornaments:Node3D
 var horse_color_index:=0
+var shadow_mesh:MeshInstance3D
+var phase_offset:=0.0
 var unique_horse:=false
 static var horse_asset_cache:Dictionary={}
 static var horse_variant_meta:Dictionary={}
@@ -78,6 +80,7 @@ func shape(parent: Node3D, a: Vector3, b: Vector3, width: float, m: Material, de
 
 func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	coat = c
+	phase_offset=float(number%7)*0.093
 	body_material = mat(c)
 	dark = mat(c.darkened(0.65))
 	hoof = mat(Color("#252321"))
@@ -88,6 +91,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	var skin := mat(Color("#c68c64"))
 	var white := mat(Color("#ddd6be"))
 	trunk = joint(self,Vector3.ZERO)
+	create_contact_shadow()
 	# Licensed, fully rigged 119k triangle horse with racing tack.
 	horse_color_index=clampi(variant,0,4)
 	variant=clampi(variant,0,HORSES.size()-1)
@@ -356,6 +360,7 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 	if anim:
 		if anim.current_animation != clip:
 			anim.play(clip,0.16)
+			if anim.has_animation(clip):anim.seek(fmod(phase_offset,anim.get_animation(clip).length),true)
 		anim.speed_scale = 1.0 if speed<0.8 or airborne else clampf(speed/13.0,0.7,1.6)
 		anim.advance(delta)
 		stabilize_tail()
@@ -461,3 +466,20 @@ func tint_saddle(n:Node,c:Color)->void:
 				m.albedo_color=c
 				n.set_surface_override_material(i,m)
 	for child in n.get_children():tint_saddle(child,c)
+
+func create_contact_shadow()->void:
+	var mesh:=PlaneMesh.new()
+	mesh.size=Vector2(1.35,2.25)
+	var m:=ShaderMaterial.new()
+	m.shader=preload("res://contact_shadow.gdshader")
+	shadow_mesh=MeshInstance3D.new()
+	shadow_mesh.mesh=mesh
+	shadow_mesh.material_override=m
+	shadow_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shadow_mesh)
+	shadow_mesh.position=Vector3(0,-0.09,0.12)
+func contact_shadow(air:float)->void:
+	if not is_instance_valid(shadow_mesh):return
+	shadow_mesh.position.y=-air-0.09
+	shadow_mesh.scale=Vector3(1+air*0.36,1,1+air*0.26)
+	shadow_mesh.material_override.set_shader_parameter("strength",clampf(0.42-air*0.22,0.12,0.42))

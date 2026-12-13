@@ -21,6 +21,16 @@ var rank_flash:=0.0
 var peak_speed:=0.0
 var crashes:=0
 var quality_mode:=1
+var master_volume:=80.0
+var terrain_chunks:=0
+var graphics_label:Label
+var camera_dof:CameraAttributesPractical
+var external_texture_cache:Dictionary={}
+var replay_frames:Array[Dictionary]=[]
+var replay_timer:=0.0
+var replay_elapsed:=0.0
+var replay_button:Button
+var replay_label:Label
 var river_centers:Array[float]=[]
 var splash:GPUParticles3D
 var boost_count:=0
@@ -187,6 +197,11 @@ func height(d:float) -> float:
 
 func _ready() -> void:
 	profile.load_file()
+	var gfx:=ConfigFile.new()
+	if gfx.load("user://graphics_v15.cfg")==OK:
+		quality_mode=clampi(int(gfx.get_value("graphics","quality",1)),0,2)
+		master_volume=clampf(float(gfx.get_value("graphics","volume",80)),0,100)
+	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(master_volume/100.0,0.001)))
 	horse_variant=profile.stable.selected
 	sound=RaceAudio.new()
 	add_child(sound)
@@ -198,6 +213,8 @@ func _ready() -> void:
 	camera.fov=73
 	camera.far=900
 	camera.current=true
+	camera_dof=CameraAttributesPractical.new()
+	camera.attributes=camera_dof
 	var sun:=DirectionalLight3D.new()
 	sun_light=sun
 	add_child(sun)
@@ -233,7 +250,9 @@ func _ready() -> void:
 	sky_env.fog_sky_affect=0.0
 	sky_env.fog_density=0.0018
 	world.environment=sky_env
+	configure_graphics()
 	create_weather_fx()
+	weather_fx.amount=[100,220,360][quality_mode]
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
 	multiplayer.connected_to_server.connect(_connected)
@@ -242,6 +261,23 @@ func _ready() -> void:
 	build_ui()
 	build_course()
 	place_camera(0.0, true)
+	if "--v15-test" in OS.get_cmdline_user_args():
+		assert(terrain_chunks>5)
+		for name in ["scanned_grass","scanned_grass_02","scanned_rock"]:assert(custom_scene(name)!=null)
+		for name in ["rock_ground_diff.jpg","rock_ground_normal.jpg","dirt_diff.jpg","dirt_normal.jpg","path_diff.jpg","path_normal.jpg"]:assert(external_texture(name)!=null)
+		start()
+		countdown=0
+		for i in range(300):race_step(0.016)
+		assert(replay_frames.size()>10 and replay_frames.size()<=160)
+		var old_tokens:int=profile.tokens
+		state="result"
+		begin_replay()
+		assert(state=="replay")
+		play_replay(0.1)
+		end_replay()
+		assert(state=="result" and profile.tokens==old_tokens)
+		print("V15: ",terrain_chunks," chunks, CC0 meshes/textures, replay, no duplicate reward OK")
+		get_tree().quit()
 	if "--stable-test" in OS.get_cmdline_user_args():
 		var p=CareerProfile.new()
 		p.tokens=100
@@ -414,39 +450,50 @@ func build_course() -> void:
 	var felt:=mat(Color("#e6ddc4"))
 	var roof:=mat(Color("#b94f39"))
 	var boundary:=mat(road_colors[track].lightened(0.32))
-	# Long continuous terrain mesh, sculpted hills and a separate smooth curved road.
-	var st:=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rt:=SurfaceTool.new()
-	rt.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(-10,int(LENGTHS[track]/3)+45):
-		var a:=float(i)*3.0
-		var b:=a+3.0
-		var h_a:=height(a)
-		var h_b:=height(b)
-		var depression_a:=0.35*river_factor(a)
-		var depression_b:=0.35*river_factor(b)
-		for j in range(-28,28):
-			var x:=float(j)*5.0
-			var x2:=x+5.0
-			var v0:=Vector3(x,h_a+land_height(x-curve(a),a)-depression_a,-a)
-			var v1:=Vector3(x2,h_a+land_height(x2-curve(a),a)-depression_a,-a)
-			var v2:=Vector3(x,h_b+land_height(x-curve(b),b)-depression_b,-b)
-			var v3:=Vector3(x2,h_b+land_height(x2-curve(b),b)-depression_b,-b)
-			st.set_color(ground_colors[track].lightened(0.08*sin(a*0.06+j)))
-			for v in [v0,v2,v1,v1,v2,v3]:
-				st.set_uv(Vector2(v.x,v.z)/2.0)
-				st.add_vertex(v)
-		if river_factor((a+b)*0.5)>0.25:continue
-		var c1:=curve(a)
-		var c2:=curve(b)
-		for v in [Vector3(c1-7.4,h_a+0.11,-a),Vector3(c2-7.4,h_b+0.11,-b),Vector3(c1+7.4,h_a+0.11,-a),Vector3(c1+7.4,h_a+0.11,-a),Vector3(c2-7.4,h_b+0.11,-b),Vector3(c2+7.4,h_b+0.11,-b)]:
-			rt.set_uv(Vector2(v.x,v.z)/2.0)
-			rt.add_vertex(v)
-	st.generate_normals()
-	rt.generate_normals()
-	st.generate_tangents()
-	rt.generate_tangents()
+	# Spatially bounded 90 m terrain and road chunks; frustum culling no longer draws the entire course.
+	var terrain_meshes:Array[ArrayMesh]=[]
+	var road_meshes:Array[ArrayMesh]=[]
+	var end_row:=int(LENGTHS[track]/3)+45
+	for first in range(-10,end_row,30):
+		var st:=SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var rt:=SurfaceTool.new()
+		rt.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var road_count:=0
+		for i in range(first,mini(first+30,end_row)):
+			var a:=float(i)*3.0
+			var b:=a+3.0
+			var h_a:=height(a)
+			var h_b:=height(b)
+			var depression_a:=0.35*river_factor(a)
+			var depression_b:=0.35*river_factor(b)
+			for j in range(-28,28):
+				var x:=float(j)*5.0
+				var x2:=x+5.0
+				var v0:=Vector3(x,h_a+land_height(x-curve(a),a)-depression_a,-a)
+				var v1:=Vector3(x2,h_a+land_height(x2-curve(a),a)-depression_a,-a)
+				var v2:=Vector3(x,h_b+land_height(x-curve(b),b)-depression_b,-b)
+				var v3:=Vector3(x2,h_b+land_height(x2-curve(b),b)-depression_b,-b)
+				for v in [v0,v2,v1,v1,v2,v3]:
+					st.set_uv(Vector2(v.x,v.z)/2.0)
+					st.add_vertex(v)
+			if river_factor((a+b)*0.5)>0.25:continue
+			var c1:=curve(a)
+			var c2:=curve(b)
+			for v in [Vector3(c1-7.4,h_a+0.11,-a),Vector3(c2-7.4,h_b+0.11,-b),Vector3(c1+7.4,h_a+0.11,-a),Vector3(c1+7.4,h_a+0.11,-a),Vector3(c2-7.4,h_b+0.11,-b),Vector3(c2+7.4,h_b+0.11,-b)]:
+				rt.set_uv(Vector2(v.x,v.z)/2.0)
+				rt.add_vertex(v)
+				road_count+=1
+		st.index()
+		st.generate_normals()
+		st.generate_tangents()
+		terrain_meshes.append(st.commit())
+		if road_count>0:
+			rt.index()
+			rt.generate_normals()
+			rt.generate_tangents()
+			road_meshes.append(rt.commit())
+	terrain_chunks=terrain_meshes.size()
 	var terrain_mat:=ShaderMaterial.new()
 	terrain_mat.shader=preload("res://land.gdshader")
 	terrain_mat.set_shader_parameter("base_color",[Color("#bdce97"),Color("#e6b77b"),Color("#e0eaf1"),Color("#c5d4a0"),Color("#a9b5bd")][track])
@@ -466,8 +513,18 @@ func build_course() -> void:
 	road_surface.set_shader_parameter("use_normal",true)
 	road_surface.set_shader_parameter("grain",0.28)
 	road_surface.set_shader_parameter("wetness",0.75 if track==3 else 0.0)
-	mesh_node(course,st.commit(),Vector3.ZERO,terrain_mat)
-	mesh_node(course,rt.commit(),Vector3.ZERO,road_surface)
+	var detail_ground:=external_texture("rock_ground_diff.jpg")
+	var detail_road:=external_texture("dirt_diff.jpg" if track in [1,2] else "path_diff.jpg")
+	if detail_ground:
+		terrain_mat.set_shader_parameter("detail_texture",detail_ground)
+		terrain_mat.set_shader_parameter("detail_normal",external_texture("rock_ground_normal.jpg"))
+		terrain_mat.set_shader_parameter("detail_mix",0.65 if track in [1,2] else 0.24)
+	if detail_road:
+		road_surface.set_shader_parameter("detail_texture",detail_road)
+		road_surface.set_shader_parameter("detail_normal",external_texture("dirt_normal.jpg" if track in [1,2] else "path_normal.jpg"))
+		road_surface.set_shader_parameter("detail_mix",0.48)
+	for m in terrain_meshes:mesh_node(course,m,Vector3.ZERO,terrain_mat)
+	for m in road_meshes:mesh_node(course,m,Vector3.ZERO,road_surface)
 	# Roadside pennants and scenic objects.
 	for d in range(-5,int(LENGTHS[track])+140,18):
 		var z:=float(d)
@@ -483,10 +540,12 @@ func build_course() -> void:
 				elif track==3 or int(d/18)%10==0 and track!=4:
 					build_ger(p,felt,roof,bark)
 				else:
-					real_rock(p,Vector3(2.1,1.4,1.6))
+					real_rock(p,Vector3(2.1,1.4,1.6),true)
 	# Textured rolling steppe in the foreground; photographic HDR sky contains
 	# naturally detailed mountain ridgelines rather than flat colored polygons.
 	build_meadow()
+	build_scanned_foliage("scanned_grass",0.65)
+	build_scanned_foliage("scanned_grass_02",0.60)
 	# Authored procedural challenge sections: narrow alternating openings, logs,
 	# water crossings, moving hazards and risky stamina pickups.
 	var water:=ShaderMaterial.new()
@@ -698,8 +757,9 @@ func set_model_range(n:Node,limit:float)->void:
 	for c in n.get_children():
 		set_model_range(c,limit)
 
-func real_rock(p:Vector3,size:Vector3)->Node3D:
-	var n:=ROCK_MODEL.instantiate() as Node3D
+func real_rock(p:Vector3,size:Vector3,scenic:bool=false)->Node3D:
+	var scanned:=custom_scene("scanned_rock") if scenic else null
+	var n:Node3D=scanned.instantiate() if scanned else ROCK_MODEL.instantiate()
 	course.add_child(n)
 	Scale.fit(n,p,size)
 	set_model_range(n,135.0)
@@ -894,6 +954,13 @@ func build_ui()->void:
 	game_hud=DerbyHUD.new()
 	game_hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	root.add_child(game_hud)
+	replay_label=Label.new()
+	replay_label.text="●  ДАХИН ҮЗЭЛТ   /   ESC БУЦАХ"
+	replay_label.position=Vector2(44,42)
+	replay_label.add_theme_font_size_override("font_size",23)
+	replay_label.modulate=menu_gold
+	root.add_child(replay_label)
+	replay_label.hide()
 	game_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	game_hud.hide()
 	pause_button=Button.new()
@@ -1056,6 +1123,11 @@ func build_ui()->void:
 	play_button.add_theme_color_override("font_hover_color",Color("#191511"))
 	play_button.pressed.connect(request_start)
 	col.add_child(play_button)
+	replay_button=Button.new()
+	replay_button.text="▶  БАРИАНЫ ДАХИН ҮЗЭЛТ"
+	replay_button.pressed.connect(begin_replay)
+	col.add_child(replay_button)
+	replay_button.hide()
 	online_row=HBoxContainer.new()
 	col.add_child(online_row)
 	address=LineEdit.new()
@@ -1109,13 +1181,27 @@ func build_ui()->void:
 		quality_mode=i
 		sun_light.shadow_enabled=i>0
 		weather_fx.amount=[100,220,360][i]
+		configure_graphics()
+		save_graphics()
 		build_course())
 	settings_box.add_child(quality)
+	graphics_label=Label.new()
+	graphics_label.text="RENDERER  ·  "+RenderingServer.get_current_rendering_method().to_upper()
+	graphics_label.modulate=menu_gold
+	settings_box.add_child(graphics_label)
+	var renderer_button:=Button.new()
+	renderer_button.text="ULTRA  ·  VULKAN" if RenderingServer.get_current_rendering_method()!="forward_plus" else "COMPATIBILITY  ·  OPENGL"
+	renderer_button.tooltip_text="Windows: өөр графикийн хөдөлгүүрээр дахин эхлүүлнэ"
+	renderer_button.pressed.connect(restart_renderer)
+	settings_box.add_child(renderer_button)
 	var audio:=HSlider.new()
 	audio.min_value=0
 	audio.max_value=100
-	audio.value=80
-	audio.value_changed.connect(func(v:float):AudioServer.set_bus_volume_db(0,linear_to_db(maxf(v/100.0,0.001))))
+	audio.value=master_volume
+	audio.value_changed.connect(func(v:float):
+		master_volume=v
+		AudioServer.set_bus_volume_db(0,linear_to_db(maxf(v/100.0,0.001)))
+		save_graphics())
 	var audio_label:=Label.new()
 	audio_label.text="ДУУНЫ ТҮВШИН"
 	settings_box.add_child(audio_label)
@@ -1229,13 +1315,15 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="EMERALD GOLD  /  V14"
+	edition.text="EMERALD ULTRA  /  V15"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
 	home.add_child(edition)
 
 func show_home()->void:
+	if is_instance_valid(replay_label):replay_label.hide()
+	if is_instance_valid(replay_button):replay_button.hide()
 	if online:
 		leave_online()
 	state="menu"
@@ -1251,6 +1339,7 @@ func show_home()->void:
 	home_buttons[home_index].grab_focus()
 
 func open_gold_section(i:int)->void:
+	if is_instance_valid(replay_button):replay_button.hide()
 	if i==5:
 		get_tree().quit()
 		return
@@ -1372,6 +1461,9 @@ func request_start()->void:
 		net_status.text="Өөр тоглогч холбогдохыг хүлээж байна."
 
 func start()->void:
+	replay_frames.clear()
+	replay_timer=0
+	if is_instance_valid(replay_button):replay_button.hide()
 	game_hud.route_offsets.clear()
 	build_course()
 	state="race"
@@ -1421,6 +1513,7 @@ func position_horses(delta:float,turn:float)->void:
 	player.position=Vector3(curve(distance)+lateral,height(distance)+0.12+air,-distance)
 	player.rotation.y=-atan2(curve(distance+2)-curve(distance),2.0)-turn*0.13
 	player.animate(delta,speed,air>0,turn,vert)
+	player.contact_shadow(air)
 	for h in rivals:
 		h.visible=state!="menu"
 		var d:float=h.get_meta("d")
@@ -1428,6 +1521,7 @@ func position_horses(delta:float,turn:float)->void:
 		h.position=Vector3(curve(d)+x,height(d)+0.12+float(h.get_meta("ai_air",0.0)),-d)
 		h.rotation.y=-atan2(curve(d+2)-curve(d),2.0)
 		h.animate(delta,float(h.get_meta("current_v",0.0)) if state=="race" else 0.0,float(h.get_meta("ai_air",0.0))>0.01,float(h.get_meta("ai_turn",0.0)),float(h.get_meta("ai_vert",0.0)))
+		h.contact_shadow(float(h.get_meta("ai_air",0.0)))
 
 func _input(event:InputEvent)->void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -1439,6 +1533,9 @@ func _input(event:InputEvent)->void:
 			camera_style=(camera_style+1)%3
 			return
 		if event.keycode==KEY_ESCAPE:
+			if state=="replay":
+				end_replay()
+				return
 			if state=="race" and not online:
 				toggle_pause()
 			elif state=="paused":
@@ -1457,6 +1554,9 @@ func _physics_process(delta:float)->void:
 		race_step(delta)
 
 func _process(delta:float)->void:
+	if state=="replay":
+		play_replay(delta)
+		return
 	if game_hud:
 		game_hud.visible=state in ["race","paused"]
 		game_hud.queue_redraw()
@@ -1558,9 +1658,9 @@ func rival_step(h:Node3D,dt:float)->void:
 		var required:=0.45 if o.kind=="water" else (0.65 if o.kind=="log" else 1.30)
 		if maxf(prev_y,y)<required:
 			if not hit_this_row:
-				v*=0.27
-				e=maxf(0.0,e-15.0)
-				stun=1.8
+				v*=0.78 if o.kind=="water" else 0.27
+				e=maxf(0.0,e-(4.0 if o.kind=="water" else 15.0))
+				stun=0.55 if o.kind=="water" else 1.8
 				h.set_meta("ai_hits",int(h.get_meta("ai_hits",0))+1)
 				hit_this_row=true
 		else:
@@ -1589,8 +1689,14 @@ func race_step(delta:float)->void:
 	game_hud.start_count=0
 	clock+=delta
 	var turn:=float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
-	var boost:=Input.is_physical_key_pressed(KEY_SHIFT) and energy>1
-	var target:=MAX_SPEED if boost else (13.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) else 10.0)
+	var joy:=Input.get_connected_joypads()
+	var trigger:=0.0
+	if joy.size()>0:
+		var axis:=Input.get_joy_axis(joy[0],JOY_AXIS_LEFT_X)
+		if absf(axis)>0.16:turn=clampf(turn+axis,-1,1)
+		trigger=Input.get_joy_axis(joy[0],JOY_AXIS_TRIGGER_RIGHT)
+	var boost:bool=(Input.is_physical_key_pressed(KEY_SHIFT) or (joy.size()>0 and Input.is_joy_button_pressed(joy[0],JOY_BUTTON_RIGHT_SHOULDER))) and energy>1
+	var target:=MAX_SPEED if boost else (13.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or trigger>0.35 else 10.0)
 	if not online:
 		target+=float([0.0,0.35,-0.1,-0.15,-0.25][horse_variant])+float(profile.stable.horse(horse_variant).levels[0])*0.12
 	penalty=maxf(0,penalty-delta)
@@ -1653,6 +1759,12 @@ func race_step(delta:float)->void:
 			notice.text="ЭРЧ ХҮЧ!"
 			boost_count+=1
 			sound.effect("pickup",-7,0.77)
+		elif o.kind=="water" and maxf(prev_air,air)<0.45:
+			speed*=0.78
+			energy=maxf(0,energy-4)
+			penalty=0.55
+			notice.text="ГОЛЫН ГАРЦ"
+			sound.effect("hoof_wet",-6)
 		elif maxf(prev_air,air)<(0.45 if o.kind=="water" else (0.65 if o.kind=="log" else 1.30)):
 			speed*=0.27
 			energy=maxf(0,energy-15)
@@ -1719,8 +1831,10 @@ func race_step(delta:float)->void:
 		if o.d>distance+5 and o.d<distance+45 and o.kind in ["rock","moving","log","water"]:
 			game_hud.warning=("ҮСРЭХ" if o.kind=="log" else ("ГОЛЫН ГАРЦ" if o.kind=="water" else "СААД ТОЙР"))+"  —  %d м"%roundi(o.d-distance)
 			break
+	record_replay(delta)
 	if distance>=LENGTHS[track]:
 		state="result"
+		replay_button.visible=not online and replay_frames.size()>2
 		game_hud.hide()
 		pause_button.hide()
 		dust.emitting=false
@@ -2204,3 +2318,129 @@ func create_splash()->void:
 	bead.material=m
 	splash.draw_pass_1=bead
 	splash.emitting=false
+
+func external_texture(name:String)->Texture2D:
+	if external_texture_cache.has(name):return external_texture_cache[name]
+	var path:="res://assets/custom/"+name
+	if not FileAccess.file_exists(path):return null
+	var im:=Image.new()
+	if im.load_jpg_from_buffer(FileAccess.get_file_as_bytes(path))!=OK:return null
+	im.generate_mipmaps()
+	var tex:=ImageTexture.create_from_image(im)
+	external_texture_cache[name]=tex
+	return tex
+
+func configure_graphics()->void:
+	var advanced:=RenderingServer.get_current_rendering_method()=="forward_plus"
+	var ultra:=advanced and quality_mode>0
+	sun_light.shadow_enabled=quality_mode>0
+	sun_light.directional_shadow_max_distance=[70.0,135.0,200.0][quality_mode]
+	sky_env.ssao_enabled=ultra
+	sky_env.ssao_intensity=1.45
+	sky_env.ssao_radius=1.4
+	sky_env.ssil_enabled=ultra and quality_mode==2
+	sky_env.glow_enabled=ultra
+	sky_env.glow_intensity=0.30
+	sky_env.volumetric_fog_enabled=ultra and quality_mode==2
+	sky_env.volumetric_fog_density=0.012
+	if is_instance_valid(camera_dof):
+		camera_dof.dof_blur_far_enabled=false
+		camera_dof.dof_blur_amount=0.07
+
+func restart_renderer()->void:
+	if OS.get_name()!="Windows":
+		if is_instance_valid(graphics_label):graphics_label.text="UE биш · Windows build дээр солих боломжтой"
+		return
+	var target:="gl_compatibility" if RenderingServer.get_current_rendering_method()=="forward_plus" else "forward_plus"
+	var driver:="opengl3" if target=="gl_compatibility" else "vulkan"
+	var pid:=OS.create_process(OS.get_executable_path(),["--rendering-method",target,"--rendering-driver",driver])
+	if pid>0:get_tree().quit()
+
+func build_scanned_foliage(name:String,density:float)->void:
+	if track in [1,2,4]:return
+	var prefab:=custom_scene(name)
+	if not prefab:return
+	var src:Node3D=prefab.instantiate()
+	var meshes:=src.find_children("*","MeshInstance3D",true,false)
+	if meshes.is_empty():
+		src.free()
+		return
+	var model:MeshInstance3D=meshes[0]
+	var mesh:=model.mesh
+	var material:Material=model.get_active_material(0)
+	var measured:=mesh.get_aabb()
+	var scale_factor:=0.36/maxf(measured.size.y,0.02)
+	src.free()
+	var detail_rng:=RandomNumberGenerator.new()
+	detail_rng.seed=17015+track*731+int(name.hash())
+	for start_d in range(-30,int(LENGTHS[track])+60,34):
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=mesh
+		mm.instance_count=int([64,128,200][quality_mode]*density)
+		for i in range(mm.instance_count):
+			var d:=float(start_d)+detail_rng.randf_range(0,34)
+			var x:=detail_rng.randf_range(8.1,20.0)*(-1 if i%2==0 else 1)
+			var k:=scale_factor*detail_rng.randf_range(0.68,1.23)
+			var p:=Vector3(curve(d)+x,height(d)+land_height(x,d)-river_factor(d)*0.35,-d)-Vector3(0,0,-float(start_d))
+			var basis:=Basis(Vector3.UP,detail_rng.randf_range(0,TAU)).scaled(Vector3.ONE*k)
+			mm.set_instance_transform(i,Transform3D(basis,p-basis*Vector3(measured.get_center().x,measured.position.y,measured.get_center().z)))
+		var inst:=MultiMeshInstance3D.new()
+		inst.multimesh=mm
+		inst.position=Vector3(0,0,-float(start_d))
+		inst.material_override=material
+		inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inst.visibility_range_end=[45,62,82][quality_mode]
+		course.add_child(inst)
+
+func record_replay(dt:float)->void:
+	if online:return
+	replay_timer+=dt
+	if replay_timer<0.05:return
+	replay_timer=0.0
+	var poses:Array=[]
+	for h in [player]+rivals:poses.append(h.transform)
+	replay_frames.append({"poses":poses,"speed":speed,"air":air})
+	if replay_frames.size()>160:replay_frames.pop_front()
+
+func begin_replay()->void:
+	if online or state!="result" or replay_frames.size()<2:return
+	state="replay"
+	replay_elapsed=0
+	panel.hide()
+	replay_label.show()
+	dust.emitting=false
+	if is_instance_valid(splash):splash.emitting=false
+
+func play_replay(dt:float)->void:
+	replay_elapsed+=dt*0.75
+	var index:=int(replay_elapsed/0.05)
+	if index>=replay_frames.size()-1:
+		end_replay()
+		return
+	var t:=fmod(replay_elapsed/0.05,1.0)
+	var a:Dictionary=replay_frames[index]
+	var b:Dictionary=replay_frames[index+1]
+	var horses:Array=[player]+rivals
+	for i in range(horses.size()):
+		horses[i].transform=a.poses[i].interpolate_with(b.poses[i],t)
+		horses[i].animate(dt*0.75,float(a.speed),float(a.air)>0.02,0.0)
+	camera.position=player.position+Vector3(5.2,2.3,3.1)
+	camera.look_at(player.position+Vector3(0,1.2,-0.6),Vector3.UP)
+	camera.fov=55
+
+func end_replay()->void:
+	if state!="replay":return
+	state="result"
+	replay_label.hide()
+	if replay_frames.size()>0:
+		var poses:Array=replay_frames[-1].poses
+		var horses:Array=[player]+rivals
+		for i in range(horses.size()):horses[i].transform=poses[i]
+	panel.show()
+
+func save_graphics()->void:
+	var cfg:=ConfigFile.new()
+	cfg.set_value("graphics","quality",quality_mode)
+	cfg.set_value("graphics","volume",master_volume)
+	cfg.save("user://graphics_v15.cfg")

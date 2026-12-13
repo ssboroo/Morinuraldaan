@@ -9,6 +9,9 @@ uniform bool use_normal = false;
 uniform float snow = 0.0;
 uniform bool road_mode=false;
 uniform float wetness=0.0;
+uniform sampler2D detail_texture:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D detail_normal:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
+uniform float detail_mix=0.0;
 varying vec3 world;
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
@@ -29,11 +32,13 @@ void fragment(){
 		float worn=smoothstep(0.10,0.80,abs(sin(across*1.4+noise(world.xz*0.35)*0.75)));
 		surf*=mix(0.81,1.08,worn);
 	}
+	float mask=smoothstep(.15,.78,broad)*detail_mix;
+	surf=mix(surf,texture(detail_texture,world.xz/2.2).rgb*base_color.rgb,mask);
 	ALBEDO=mix(surf,vec3(0.84,0.91,0.97)*(0.84+broad*0.18),snow);
 	ALBEDO*=mix(1.0,0.63,wetness);
 	ROUGHNESS=mix(0.90,0.42,wetness);
 	if(use_normal){
-		NORMAL_MAP=texture(normal_texture,uv).rgb;
+		NORMAL_MAP=mix(texture(normal_texture,uv).rgb,texture(detail_normal,world.xz/2.2).rgb,mask);
 		NORMAL_MAP_DEPTH=0.65;
 	}
 }

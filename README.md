@@ -128,3 +128,12 @@ This is a vertical-slice draft, not a claim of a finished AAA production.
 - V13 stable, gear, training, profile, V12 weather/audio and direct-IP multiplayer retained.
 - V14 asset archive contains all private optimized GLBs and per-horse metadata (copy into project root); actual new gear GLBs were not among these supplied archives. Original raw user assets remain private, not committed.
 - Windows x64: Khuleg-Emerald-Gold-V14.exe. Automated tests cover five animated horse meshes, rider pelvis, river, scale, physics, progression and menu. Native Windows rendering and GPU FPS still require verification; this is an AAA-inspired playable draft, not a completed AAA product.
+
+## V15 — Emerald Ultra Edition
+
+- Actual Poly Haven CC0 scanned grass variants and rock mesh, plus 2K dirt, rock-ground and grass-path PBR diffuse/normal maps. Downloaded from the official API and checked against published MD5 hashes; see native/ASSET_CREDITS.md.
+- Terrain and road are partitioned into 90 m cullable chunks; scenic grass uses instancing. Scanned rocks supplement existing collision-calibrated obstacles. Visual generation uses an independent random seed.
+- Compatibility renderer remains default; optional restart into Vulkan Forward+ for high-quality shadows, ambient occlusion, indirect lighting and atmospheric fog. Graphics and audio preferences persist.
+- Horse contact shadows, staggered gallop cycles, controller steering/acceleration, river slowdown for AI and player, and last-eight-second race replay without repeated rewards.
+- All V14 horses, stable, progression, equipment and direct-IP multiplayer retained.
+- Windows package: Khuleg-Emerald-Ultra-V15.exe; companion asset archive contains required GLBs and PBR textures. Headless verification does not establish native Windows GPU rendering or frame rate.
