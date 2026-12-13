@@ -1320,6 +1320,9 @@ func start_free_ride()->void:
 	air=0.0
 	vert=0.0
 	penalty=0.0
+	jump_buffer=0.0
+	jump_held=false
+	jump_cooldown=0.0
 	jumps_cleared=0
 	score=0
 	home.hide()
@@ -1586,9 +1589,9 @@ func race_step(delta:float)->void:
 	toast_time-=delta
 	if toast_time<=0 and clock>0.8:
 		notice.text=""
-	hud.text="ХҮЛЭГ  /  %s\n%02d КМ/Ц    БАЙР %d/%d    ЗАМ %d%%    ЭРЧ %d%%    ШАГАЙ %d"%[NAMES[track],roundi(speed*3.6),rank,(remote_horses.size()+1 if online else rivals.size()+1),mini(100,roundi(distance/LENGTHS[track]*100)),roundi(energy),score]
+	hud.text=("ХҮЛЭГ  /  ЧӨЛӨӨТ УНАЛГА\n%02d КМ/Ц    ЗАМ %d М    ЭРЧ %d%%"%[roundi(speed*3.6),roundi(distance),roundi(energy)]) if free_ride else "ХҮЛЭГ  /  %s\n%02d КМ/Ц    БАЙР %d/%d    ЗАМ %d%%    ЭРЧ %d%%    ШАГАЙ %d"%[NAMES[track],roundi(speed*3.6),rank,(remote_horses.size()+1 if online else rivals.size()+1),mini(100,roundi(distance/LENGTHS[track]*100)),roundi(energy),score]
 	game_hud.rank=rank
-	game_hud.racers=(remote_horses.size()+1 if online else rivals.size()+1)
+	game_hud.racers=1 if free_ride else (remote_horses.size()+1 if online else rivals.size()+1)
 	game_hud.elapsed=clock
 	game_hud.speed=speed
 	game_hud.energy=energy
@@ -1609,10 +1612,11 @@ func race_step(delta:float)->void:
 	progress_bar.value=clampf(distance/LENGTHS[track]*100,0,100)
 	fuel_bar.value=energy
 	difficulty_hint.text=""
-	for o in obstacles:
-		if o.d>distance+5 and o.d<distance+45 and o.kind in ["rock","moving","log","water"]:
-			difficulty_hint.text=("ҮСРЭХ!" if o.kind in ["log","water"] else "СААД ТОЙР!")+"   %d м"%roundi(o.d-distance)
-			break
+	if not free_ride:
+		for o in obstacles:
+			if o.d>distance+5 and o.d<distance+45 and o.kind in ["rock","moving","log","water"]:
+				difficulty_hint.text=("ҮСРЭХ!" if o.kind in ["log","water"] else "СААД ТОЙР!")+"   %d м"%roundi(o.d-distance)
+				break
 	if free_ride and distance>=LENGTHS[track]:
 		distance=fposmod(distance,LENGTHS[track]-80.0)
 		for o in obstacles:
