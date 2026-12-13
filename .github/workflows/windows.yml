@@ -41,6 +41,7 @@ jobs:
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --quality-test
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --free-ride-test
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --race-flow-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --audio-test
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --rig-test
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --crowd-test
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --finish-test
