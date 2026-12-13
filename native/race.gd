@@ -783,6 +783,63 @@ func build_gate(d:float,_felt:Material,_roof:Material,_bark:Material,finish:bool
 	lab.modulate=Color("#ffd36a")
 	course.add_child(lab)
 
+func build_course_spectators()->void:
+	# Lightweight instanced spectator silhouettes keep long Naadam courses lively.
+	var body:=CapsuleMesh.new()
+	body.radius=0.16
+	body.height=0.82
+	body.radial_segments=8
+	body.rings=3
+	var head:=SphereMesh.new()
+	head.radius=0.15
+	head.height=0.30
+	head.radial_segments=8
+	head.rings=4
+	var palette: Array[Color]=[Color("#a72e32"),Color("#174f8d"),Color("#d4a64f"),Color("#315c3c"),Color("#e5dfce")]
+	var body_material:=StandardMaterial3D.new()
+	body_material.vertex_color_use_as_albedo=true
+	body_material.roughness=0.92
+	var head_material:=StandardMaterial3D.new()
+	head_material.vertex_color_use_as_albedo=true
+	head_material.roughness=0.88
+	var count:=0
+	for d in range(90,int(LENGTHS[track])-70,180):
+		count+=10
+	if count<=0:return
+	var bodies:=MultiMesh.new()
+	bodies.transform_format=MultiMesh.TRANSFORM_3D
+	bodies.use_colors=true
+	bodies.mesh=body
+	bodies.instance_count=count
+	var heads:=MultiMesh.new()
+	heads.transform_format=MultiMesh.TRANSFORM_3D
+	heads.use_colors=true
+	heads.mesh=head
+	heads.instance_count=count
+	var index:=0
+	for d in range(90,int(LENGTHS[track])-70,180):
+		for side in [-1,1]:
+			for j in range(5):
+				var z:=float(d)+float(j-2)*2.0
+				var x:=curve(float(d))+side*(10.5+rng.randf_range(0.0,1.8))
+				var y:=height(float(d))+land_height(x-curve(float(d)),float(d))
+				var p:=Vector3(x,y+0.48,-z)
+				var pose:=Transform3D(Basis.IDENTITY,p)
+				bodies.set_instance_transform(index,pose)
+				heads.set_instance_transform(index,Transform3D(Basis.IDENTITY,p+Vector3(0,0.58,0)))
+				var tint:=palette[(j+int(d/180)+side+1)%palette.size()]
+				bodies.set_instance_color(index,tint)
+				heads.set_instance_color(index,tint.darkened(0.12))
+				index+=1
+	var body_node:=MultiMeshInstance3D.new()
+	body_node.multimesh=bodies
+	body_node.material_override=body_material
+	course.add_child(body_node)
+	var head_node:=MultiMeshInstance3D.new()
+	head_node.multimesh=heads
+	head_node.material_override=head_material
+	course.add_child(head_node)
+
 func build_festival(felt:Material,bark:Material)->void:
 	var red:=mat(Color("#bc292b"))
 	var blue:=mat(Color("#0752a4"))
@@ -801,6 +858,7 @@ func build_festival(felt:Material,bark:Material)->void:
 				box(course,Vector3(xx,yy+0.45,-z),Vector3(0.13,0.9,0.13),bark)
 			if d%36==0:
 				flag(course,Vector3(xx+side*1.0,yy,-z),Color("#cf292d") if int(d/36)%2==0 else Color("#0753b5"))
+	build_course_spectators()
 	# User-made ornate horse banner flanking the start and finish gates.
 	var banner:=custom_scene("naadam_banner")
 	if banner:
@@ -1286,6 +1344,8 @@ func toggle_pause()->void:
 		play_button.text="ҮРГЭЛЖЛҮҮЛЭХ  →"
 	elif state=="paused":
 		state="race"
+		if race_audio:
+			race_audio.stream_paused=false
 		notice.text=""
 		pause_button.text="Ⅱ"
 		panel.hide()
@@ -1463,6 +1523,8 @@ func _input(event:InputEvent)->void:
 func _physics_process(delta:float)->void:
 	if state=="race":
 		race_step(delta)
+	elif state=="paused" and race_audio and race_audio.playing:
+		race_audio.stream_paused=true
 
 func _process(delta:float)->void:
 	if game_hud:
@@ -1618,6 +1680,8 @@ func race_step(delta:float)->void:
 		target=4.0
 	speed=move_toward(speed,minf(target,MAX_SPEED),delta*(2.2 if target>speed else 3.8))
 	energy=clampf(energy+delta*(-10.0 if boost else (2.8 if horse_variant==1 and not online else 2.0)),0,100)
+	if race_audio:
+		race_audio.volume_db=lerpf(-25.0,-17.0,clampf(speed/MAX_SPEED,0.0,1.0))
 	if boost and speed>10.5:
 		notice.text="ЭРЧ ХҮЧ!"
 		toast_time=maxf(toast_time,0.18)
