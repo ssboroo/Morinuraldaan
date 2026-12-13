@@ -1463,19 +1463,29 @@ func rival_step(h:Node3D,dt:float)->void:
 			group=[o]
 		elif absf(o.d-near)<0.5:
 			group.append(o)
+	var best:=INF
+	# Racecraft: choose a clear passing lane while leaving room for nearby horses.
+	for candidate in [-5.5,-4.0,-2.5,-1.0,0.0,1.0,2.5,4.0,5.5]:
+		var cost:float=absf(float(candidate)-x)*0.22
+		for o in group:
+			var ox:float=o.x
+			if o.kind=="moving":
+				ox=sin((clock+maxf(0.0,(near-d)/maxf(v,8.0)))*1.9+o.d)*5.15
+			if absf(float(candidate)-ox)<float(o.get("width",0.95))+0.24:
+				cost+=12.0
+		for other in rivals:
+			if other==h:
+				continue
+			var gap:=float(other.get_meta("d"))-d
+			var side_gap:=absf(float(other.get_meta("x"))-float(candidate))
+			if absf(gap)<13.0 and side_gap<2.25:
+				cost+=4.5*(1.0-absf(gap)/13.0)
+				if gap>0.0 and gap<6.0:
+					cost+=1.8
+		if cost<best:
+			best=cost
+			target_x=float(candidate)
 	if not group.is_empty():
-		var best:=INF
-		for candidate in [-5.5,-4.0,-2.5,-1.0,0.0,1.0,2.5,4.0,5.5]:
-			var cost:float=absf(float(candidate)-x)*0.25
-			for o in group:
-				var ox:float=o.x
-				if o.kind=="moving":
-					ox=sin((clock+maxf(0.0,(near-d)/maxf(v,8.0)))*1.9+o.d)*5.15
-				if absf(float(candidate)-ox)<float(o.get("width",0.95))+0.24:
-					cost+=12.0
-			if cost<best:
-				best=cost
-				target_x=float(candidate)
 		# Jump across full-width hazards, or when a safe lane is unreachable.
 		var travel:float=(near-d)/maxf(v,8.0)
 		var need_jump:=best>=10.0 or absf(target_x-x)>maxf(0.0,travel)*7.2+0.6
@@ -1483,15 +1493,19 @@ func rival_step(h:Node3D,dt:float)->void:
 			var mistake:=sin(near*0.073+float(h.get_meta("v"))*1.57)>skill
 			jump_now=not mistake
 	var turn:=clampf((target_x-x)*1.25,-1.0,1.0)
-	# Slight AI lane changes and reaction differences; same speed penalty as player.
 	if group.is_empty():
-		turn=sin(clock*0.8+float(h.get_meta("v")))*0.10
-	var target:float=float(h.get_meta("v"))+sin(clock*0.65+x)*0.7
+		turn=clampf(turn+sin(clock*0.8+float(h.get_meta("v")))*0.06,-1.0,1.0)
+	# Rivals manage stamina and spend it to attack when trailing or approaching the finish.
+	var base_pace:float=float(h.get_meta("v"))+sin(clock*0.65+x)*0.7
+	var chase:=d<distance-7.0
+	var final_sprint:=d>LENGTHS[track]-140.0
+	var ai_boost:=e>30.0 and stun<=0.0 and (chase or final_sprint)
+	var target:float=minf(MAX_SPEED,base_pace+(2.0 if ai_boost else 0.0))
 	if stun>0:
 		target=minf(target,5.5)
-	v=move_toward(v,minf(target,MAX_SPEED),dt*2.3)
+	v=move_toward(v,target,dt*(3.0 if ai_boost else 2.3))
 	x=clampf(x+turn*dt*(2.5+v*0.10),-7.0,7.0)
-	e=clampf(e+dt*4.0,0,100)
+	e=clampf(e+dt*(-10.5 if ai_boost else 3.2),0,100)
 	var prev_y:=y
 	if jump_now:
 		e=maxf(0.0,e-3.0)
