@@ -359,9 +359,9 @@ func _ready() -> void:
 		assert(spectator_phase.size()>0 and (spectator_arm_base.is_empty() or spectator_arm_base.size()==spectator_phase.size()*2))
 		assert(not (spectator_body_mm.mesh is CapsuleMesh),"Naadam crowd should use the textured Mongolian character asset")
 		var before:=spectator_body_mm.get_instance_transform(0)
-		animate_spectators()
+		animate_spectators(0.37)
 		var after:=spectator_body_mm.get_instance_transform(0)
-		assert(before.origin.distance_to(after.origin)>=0.0)
+		assert(before.origin.distance_to(after.origin)>0.00001 or before.basis.get_euler().distance_to(after.basis.get_euler())>0.00001,"Spectator instance did not animate")
 		print("CROWD ANIMATION TEST OK | people=",spectator_phase.size())
 		get_tree().quit(0)
 	if "--finish-test" in OS.get_cmdline_user_args():
@@ -1033,10 +1033,10 @@ func find_first_mesh_instance(n:Node)->MeshInstance3D:
 			return found
 	return null
 
-func animate_spectators()->void:
+func animate_spectators(time_override:float=-1.0)->void:
 	if not is_instance_valid(spectator_body_mm) or spectator_phase.is_empty():
 		return
-	var t:=float(Time.get_ticks_msec())*0.001
+	var t:=float(Time.get_ticks_msec())*0.001 if time_override<0.0 else time_override
 	for i in range(spectator_phase.size()):
 		var phase:=t*2.2+spectator_phase[i]
 		var bob:=absf(sin(phase))*0.055
