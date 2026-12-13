@@ -8,6 +8,7 @@ var rider_variant:=0
 var rider_choice:OptionButton
 var game_hud:Control
 var pause_button:Button
+var race_audio:AudioStreamPlayer
 const ROCK_MODEL=preload("res://assets/rock/rock_07_1k.gltf")
 const PINE_MODEL=preload("res://assets/pine.glb")
 const LOG_MODEL=preload("res://assets/log.glb")
@@ -140,6 +141,37 @@ func apply_graphics_quality(save_setting:bool=true)->void:
 	if is_instance_valid(quality_choice) and quality_choice.selected!=quality_index:
 		quality_choice.select(quality_index)
 
+func build_race_audio()->void:
+	# Procedural, dependency-free hoof rhythm and soft steppe wind loop.
+	var rate:=22050
+	var frames:=26460
+	var wav:=AudioStreamWAV.new()
+	wav.format=AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate=rate
+	wav.stereo=false
+	wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin=0
+	wav.loop_end=frames
+	var bytes:=PackedByteArray()
+	bytes.resize(frames*2)
+	for i in range(frames):
+		var t:=float(i)/rate
+		var wind:float=(sin(t*2.1)+sin(t*3.7)*0.45+sin(t*7.2)*0.18)*0.018
+		var hoof:=0.0
+		for beat in [0.04,0.27,0.53,0.79]:
+			var phase:=t-beat
+			if phase>=0.0 and phase<0.13:
+				var envelope:=exp(-phase*34.0)
+				hoof+=sin(TAU*(72.0+phase*110.0)*phase)*envelope*0.24
+		var sample:=clampf(wind+hoof,-0.9,0.9)
+		bytes.encode_s16(i*2,roundi(sample*32767.0))
+	wav.data=bytes
+	race_audio=AudioStreamPlayer.new()
+	race_audio.name="ProceduralRaceAmbience"
+	race_audio.stream=wav
+	race_audio.volume_db=-19.0
+	add_child(race_audio)
+
 func mat(c: Color, rough := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
@@ -175,6 +207,7 @@ func height(d:float) -> float:
 	return 1.4*sin(d*0.012)+0.65*sin(d*0.035)+0.24*sin(d*0.075)
 
 func _ready() -> void:
+	build_race_audio()
 	var save:=ConfigFile.new()
 	if save.load("user://career.cfg")==OK:
 		unlock=clampi(int(save.get_value("career","unlocked",0)),0,4)
@@ -1184,6 +1217,8 @@ func build_gold_home(root:Control)->void:
 	home.add_child(edition)
 
 func show_home()->void:
+	if race_audio and race_audio.playing:
+		race_audio.stop()
 	if online:
 		leave_online()
 	state="menu"
@@ -1305,6 +1340,8 @@ func start()->void:
 	build_course()
 	state="race"
 	home.hide()
+	if race_audio and not race_audio.playing:
+		race_audio.play()
 	countdown=3.2
 	panel.hide()
 	for h in rivals:
@@ -1334,6 +1371,8 @@ func start_free_ride()->void:
 		if is_instance_valid(o.node):
 			o.node.hide()
 	state="race"
+	if race_audio and not race_audio.playing:
+		race_audio.play()
 	countdown=0.0
 	clock=0.0
 	distance=0.0
@@ -1366,16 +1405,22 @@ func place_camera(delta:float,instant:bool=false)->void:
 	var p:=player.position+Vector3(-steering*0.72,2.45-air,4.9+speed_factor*0.35)
 	if state=="menu":
 		p=player.position+Vector3(-3.8,1.8,-3.4)
+	elif state=="result":
+		# Post-finish broadcast angle: low three-quarter hero shot of horse and rider.
+		p=player.position+Vector3(6.4,2.7,5.8)
 	if instant:
 		camera.position=p
 	else:
-		camera.position=camera.position.lerp(p,clampf(delta*6,0,1))
+		camera.position=camera.position.lerp(p,clampf(delta*(4.2 if state=="result" else 6.0),0,1))
 	if state=="menu":
 		camera.look_at(player.position+Vector3(1.90,1.40,-1.75),Vector3.UP)
+	elif state=="result":
+		camera.look_at(player.position+Vector3(0,1.25,-0.25),Vector3.UP)
 	else:
 		camera.look_at(player.position+Vector3(steering*0.30,1.48-air,-9.8),Vector3.UP)
 		camera.rotation.z=lerpf(camera.rotation.z,-steering*0.018,clampf(delta*4.5,0,1))
-	camera.fov=lerpf(camera.fov,58.0 if state=="menu" else 61+speed*0.52,clampf(delta*3.2,0,1))
+	var target_fov:=58.0 if state=="menu" else (48.0 if state=="result" else 61+speed*0.52)
+	camera.fov=lerpf(camera.fov,target_fov,clampf(delta*(2.0 if state=="result" else 3.2),0,1))
 	if instant and state=="menu":
 		camera.fov=58
 
@@ -1677,6 +1722,8 @@ func race_step(delta:float)->void:
 			o.used=true
 	elif distance>=LENGTHS[track] and not free_ride:
 		state="result"
+		if race_audio and race_audio.playing:
+			race_audio.stop()
 		game_hud.hide()
 		pause_button.hide()
 		dust.emitting=false
@@ -1690,7 +1737,16 @@ func race_step(delta:float)->void:
 		menu_title.show()
 		menu_title.text="ТҮРҮҮ МОРЬ!" if rank==1 else "%d-Р БАЙР"%rank
 		menu_title.add_theme_font_size_override("font_size",54)
-		menu_sub.text="%s  •  %.1f СЕК  •  %d ШАГАЙ"%[NAMES[track],clock,score]
+		var medal:="АЛТАН МЕДАЛЬ" if rank==1 else ("МӨНГӨН МЕДАЛЬ" if rank==2 else ("ХҮРЭЛ МЕДАЛЬ" if rank==3 else "БАРИА АМЖИЛТТАЙ"))
+		menu_sub.text="%s  •  %s  •  %.1f СЕК  •  %d ШАГАЙ"%[NAMES[track],medal,clock,score]
+		var records:=ConfigFile.new()
+		records.load("user://records.cfg")
+		var record_key:="track_%d_best"%track
+		var previous:=float(records.get_value("records",record_key,0.0))
+		if previous<=0.0 or clock<previous:
+			records.set_value("records",record_key,clock)
+			records.save("user://records.cfg")
+			menu_sub.text+="  •  ШИНЭ ДЭЭД АМЖИЛТ"
 		play_button.text="ДАХИН УРАЛДАХ  →"
 		if career and not online and rank<=3 and track<4:
 			unlock=maxi(unlock,track+1)
