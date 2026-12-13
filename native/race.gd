@@ -1,5 +1,16 @@
 extends Node3D
 const Horse = preload("res://horse.gd")
+const ROCK_MODEL=preload("res://assets/rock/rock_07_1k.gltf")
+const PINE_MODEL=preload("res://assets/pine.glb")
+const LOG_MODEL=preload("res://assets/log.glb")
+const HORSE_NAMES=["Хүрэн хурдан","Хээр","Араб саарал","Хар фриз"]
+const HORSE_STATS=["Хурд +++  |  Тэсвэр ++","Хурд ++  |  Тэсвэр +++","Хурд ++++  |  Тэсвэр +","Хурд ++  |  Үсрэлт +++"]
+var horse_variant:=0
+var horse_choice: OptionButton
+var horse_details: Label
+var jump_buffer:=0.0
+var jump_held:=false
+var jumps_cleared:=0
 const LENGTHS := [1800.0,2150.0,2450.0]
 const NAMES := ["ТАЛ ХЭЭР","АЛТАН ГОВЬ","ХӨВСГӨЛ"]
 var track := 0
@@ -133,6 +144,27 @@ func _ready() -> void:
 			race_step(0.02)
 		print("KHULEG SMOKE OK: ",distance)
 		get_tree().quit(0 if distance>20 and is_instance_valid(player) and is_instance_valid(dust) and player.anim!=null and obstacles.size()>100 else 1)
+	if "--jump-test" in OS.get_cmdline_user_args():
+		start()
+		countdown=0
+		var log_d:=0.0
+		for o in obstacles:
+			if o.kind=="log":
+				log_d=o.d
+				break
+		distance=log_d-11
+		speed=24
+		energy=0
+		var e:=InputEventKey.new()
+		e.physical_keycode=KEY_SPACE
+		e.pressed=true
+		_input(e)
+		var peak:=0.0
+		for i in range(75):
+			race_step(0.016)
+			peak=maxf(peak,air)
+		print("JUMP TEST peak=",peak," clear=",jumps_cleared," distance=",distance)
+		get_tree().quit(0 if peak>1.8 and jumps_cleared>0 else 3)
 	if "--net-host-test" in OS.get_cmdline_user_args():
 		network_test=true
 		host_online()
@@ -212,12 +244,12 @@ func build_course() -> void:
 			if int(d/18)%5==0:
 				var xx:float=curve(z)+side*rng.randf_range(15,27)
 				var p:=Vector3(xx,height(z)+land_height(xx-curve(z),z),-z)
-				if track==2:
+				if track!=1:
 					build_tree(p,pine,bark)
 				elif int(d/18)%10==0:
 					build_ger(p,felt,roof,bark)
 				else:
-					ball(course,p+Vector3(0,0.5,0),Vector3(2.1,1.4,1.6),rock)
+					real_rock(p,Vector3(2.1,1.4,1.6))
 	# Mountain ridge mesh with fractured silhouettes and terrain-based color.
 	var mountain:=SurfaceTool.new()
 	mountain.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -262,7 +294,8 @@ func build_course() -> void:
 	course.add_child(mm)
 	# Authored procedural challenge sections: narrow alternating openings, logs,
 	# water crossings, moving hazards and risky stamina pickups.
-	var water:=mat(Color("#367a94"),0.23)
+	var water:=ShaderMaterial.new()
+	water.shader=preload("res://water.gdshader")
 	var logmat:=mat(Color("#5c4026"))
 	for d in range(65,int(LENGTHS[track])-60,23):
 		var section:=int(d/23)%8
@@ -271,18 +304,18 @@ func build_course() -> void:
 			for lane in [-5,-2.5,0,2.5,5]:
 				if absf(float(lane)-safe_x)>2.25:
 					var p:=Vector3(curve(d)+lane,height(d)+0.48,-d)
-					var n:=ball(course,p,Vector3(2.6,1.35,1.9),rock)
+					var n:=real_rock(p-Vector3(0,0.48,0),Vector3(2.3,1.35,1.9))
 					n.rotation=Vector3(0.25,rng.randf_range(0,TAU),0.14)
 					obstacles.append({"d":float(d),"x":float(lane),"kind":"rock","node":n,"used":false,"width":1.45})
 		elif section==2 or section==5:
 			var p:=Vector3(curve(d),height(d)+0.26,-d)
-			var n:=box(course,p,Vector3(14.0,0.58,0.85),logmat)
+			var n:=real_log(p-Vector3(0,0.26,0))
 			obstacles.append({"d":float(d),"x":0.0,"kind":"log","node":n,"used":false,"width":8.0})
 		elif section==3:
 			var n:=box(course,Vector3(curve(d),height(d)+0.15,-d),Vector3(14.6,0.10,4.3),water)
 			obstacles.append({"d":float(d),"x":0.0,"kind":"water","node":n,"used":false,"width":8.0})
 		elif section==6:
-			var n:=ball(course,Vector3(curve(d),height(d)+0.5,-d),Vector3(2.85,1.45,2.0),rock)
+			var n:=real_rock(Vector3(curve(d),height(d),-d),Vector3(2.85,1.45,2.0))
 			obstacles.append({"d":float(d),"x":0.0,"kind":"moving","node":n,"used":false,"width":1.7})
 		else:
 			var x:=rng.randf_range(-5.4,5.4)
@@ -300,12 +333,12 @@ func build_course() -> void:
 	build_gate(LENGTHS[track],felt,roof,bark)
 	player=Horse.new()
 	course.add_child(player)
-	player.build(Color("#9c6037"),Color("#146867"),7)
+	player.build(Color("#9c6037"),Color("#146867"),7,horse_variant)
 	for i in range(0 if online else 5):
 		var h:=Horse.new()
 		course.add_child(h)
 		var colors: Array[Color]=[Color("#4b3a32"),Color("#c1a17c"),Color("#a54d2f"),Color("#d1c6ab"),Color("#43474a")]
-		h.build(colors[i],Color.from_hsv(0.03+0.17*i,0.66,0.7),i+1)
+		h.build(colors[i],Color.from_hsv(0.03+0.17*i,0.66,0.7),i+1,i%4)
 		h.set_meta("d",float(i+1)*1.7)
 		h.set_meta("x",float(i-2)*2.55)
 		h.set_meta("v",24.0+i*0.7)
@@ -343,6 +376,9 @@ func build_course() -> void:
 	score=0
 	penalty=0
 	jump_cooldown=0
+	jump_buffer=0
+	jump_held=false
+	jumps_cleared=0
 	position_horses(0.0,0.0)
 
 func land_height(x:float,d:float)->float:
@@ -355,15 +391,41 @@ func mountain_height(x:float,d:float)->float:
 	return t*(21.0+ridge*29.0)*(1.55 if track==2 else 1.0)+land_height(x,d)
 
 
-func build_tree(p:Vector3,pine:Material,bark:Material)->void:
-	box(course,p+Vector3(0,1.2,0),Vector3(0.27,2.4,0.27),bark)
-	for i in range(3):
-		var c:=CylinderMesh.new()
-		c.top_radius=0
-		c.bottom_radius=1.5-i*0.28
-		c.height=2.3
-		c.radial_segments=10
-		mesh_node(course,c,p+Vector3(0,1.8+i*0.8,0),pine)
+func build_tree(p:Vector3,_pine:Material,_bark:Material)->void:
+	var n:=PINE_MODEL.instantiate() as Node3D
+	course.add_child(n)
+	var k:=rng.randf_range(2.3,4.5)
+	n.scale=Vector3.ONE*k
+	n.position=p+Vector3(0,0.948*k,0)
+	n.rotation.y=rng.randf_range(0,TAU)
+	set_model_range(n,190.0)
+
+func set_model_range(n:Node,limit:float)->void:
+	if n is GeometryInstance3D:
+		n.visibility_range_end=limit
+		n.visibility_range_end_margin=12.0
+	for c in n.get_children():
+		set_model_range(c,limit)
+
+func real_rock(p:Vector3,size:Vector3)->Node3D:
+	var n:=ROCK_MODEL.instantiate() as Node3D
+	course.add_child(n)
+	n.position=p
+	n.scale=Vector3(size.x/0.169,size.y/0.144,size.z/0.32)
+	set_model_range(n,135.0)
+	return n
+
+func real_log(p:Vector3)->Node3D:
+	var holder:=Node3D.new()
+	course.add_child(holder)
+	holder.position=p
+	for i in range(4):
+		var n:=LOG_MODEL.instantiate() as Node3D
+		holder.add_child(n)
+		n.position=Vector3(-5.35+i*3.55,0.34,0.0)
+		n.scale=Vector3(1.91,0.8,1.0)
+		set_model_range(n,150.0)
+	return holder
 
 func build_ger(p:Vector3,felt:Material,roof:Material,bark:Material)->void:
 	var c:=CylinderMesh.new()
@@ -457,7 +519,7 @@ func build_ui()->void:
 	panel.add_theme_stylebox_override("panel",style)
 	center.add_child(panel)
 	var col:=VBoxContainer.new()
-	col.add_theme_constant_override("separation",15)
+	col.add_theme_constant_override("separation",9)
 	panel.add_child(col)
 	var eyebrow:=Label.new()
 	eyebrow.text="MONGOLIAN  ARCADE  RACING   /   3D EDITION"
@@ -467,13 +529,25 @@ func build_ui()->void:
 	menu_title=Label.new()
 	menu_title.text="ХҮЛЭГ"
 	menu_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	menu_title.add_theme_font_size_override("font_size",82)
+	menu_title.add_theme_font_size_override("font_size",66)
 	col.add_child(menu_title)
 	menu_sub=Label.new()
 	menu_sub.text="Талын салхийг гүйц."
 	menu_sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	menu_sub.add_theme_font_size_override("font_size",24)
 	col.add_child(menu_sub)
+	horse_choice=OptionButton.new()
+	horse_choice.custom_minimum_size=Vector2(0,44)
+	for i in range(HORSE_NAMES.size()):
+		horse_choice.add_item(HORSE_NAMES[i],i)
+	horse_choice.select(horse_variant)
+	horse_choice.item_selected.connect(select_horse)
+	col.add_child(horse_choice)
+	horse_details=Label.new()
+	horse_details.text=HORSE_STATS[horse_variant]
+	horse_details.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	horse_details.modulate=Color("#e9bb79")
+	col.add_child(horse_details)
 	track_row=HBoxContainer.new()
 	track_row.alignment=BoxContainer.ALIGNMENT_CENTER
 	col.add_child(track_row)
@@ -515,15 +589,22 @@ func build_ui()->void:
 	net_status.modulate=Color("#e9bb79")
 	col.add_child(net_status)
 	var credits:=Label.new()
-	credits.text="Race Horse © vinish.dev · CC BY 4.0  |  Terrain textures: Poly Haven · CC0"
+	credits.text="Horse & rider: vinish.dev CC BY 4.0  •  Poly Haven / Mint CC0"
 	credits.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	credits.add_theme_font_size_override("font_size",12)
 	col.add_child(credits)
 	var help:=Label.new()
-	help.text="← → Чиглэл    ↑ Хурд    SPACE Үсрэлт    SHIFT Эрч    ESC Түр зогсоох"
+	help.text="← → Чиглэл    ↑ Хурд    SPACE / J Үсрэлт    SHIFT Эрч    ESC Түр зогсоох"
 	help.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	help.add_theme_font_size_override("font_size",15)
 	col.add_child(help)
+
+func select_horse(i:int)->void:
+	horse_variant=clampi(i,0,HORSE_NAMES.size()-1)
+	horse_details.text=HORSE_STATS[horse_variant]
+	if state in ["menu","result"] and not online_started:
+		build_course()
+		place_camera(0,true)
 
 func select_track(i:int)->void:
 	if online and not multiplayer.is_server():
@@ -548,12 +629,13 @@ func start()->void:
 	state="race"
 	countdown=3
 	panel.hide()
+	get_viewport().gui_release_focus()
 	notice.text="3"
 	play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ  →"
 	menu_title.text="ХҮЛЭГ"
 
 func place_camera(delta:float,instant:bool=false)->void:
-	var p:=player.position+Vector3(0,3.4,6.2)
+	var p:=player.position+Vector3(0,3.4-air,6.2)
 	if state=="menu":
 		p=player.position+Vector3(-5.4,2.65,-4.6)
 	if instant:
@@ -563,13 +645,13 @@ func place_camera(delta:float,instant:bool=false)->void:
 	if state=="menu":
 		camera.look_at(player.position+Vector3(2.8,1.25,2.0),Vector3.UP)
 	else:
-		camera.look_at(player.position+Vector3(0,1.5,-5.4),Vector3.UP)
+		camera.look_at(player.position+Vector3(0,1.5-air,-5.4),Vector3.UP)
 	camera.fov=lerpf(camera.fov,73+speed*0.20,clampf(delta*4,0,1))
 
 func position_horses(delta:float,turn:float)->void:
 	player.position=Vector3(curve(distance)+lateral,height(distance)+0.12+air,-distance)
 	player.rotation.y=-atan2(curve(distance+2)-curve(distance),2.0)-turn*0.13
-	player.animate(delta,speed,air>0,turn)
+	player.animate(delta,speed,air>0,turn,vert)
 	for h in rivals:
 		var d:float=h.get_meta("d")
 		var x:float=h.get_meta("x")
@@ -579,6 +661,10 @@ func position_horses(delta:float,turn:float)->void:
 
 func _input(event:InputEvent)->void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if state=="race" and (event.keycode in [KEY_SPACE,KEY_J] or event.physical_keycode in [KEY_SPACE,KEY_J]):
+			jump_buffer=0.25
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode==KEY_ESCAPE:
 			if state=="race" and not online:
 				state="paused"
@@ -593,6 +679,9 @@ func _input(event:InputEvent)->void:
 		elif event.keycode==KEY_ENTER and state=="menu":
 			request_start()
 
+	if event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_A and state=="race":
+		jump_buffer=0.25
+
 func _process(delta:float)->void:
 	if state=="race":
 		race_step(minf(delta,0.05))
@@ -601,9 +690,9 @@ func _process(delta:float)->void:
 		if net_tick>=0.065:
 			net_tick=0
 			if multiplayer.is_server():
-				_receive_snapshot.rpc(multiplayer.get_unique_id(),race_id,distance,lateral,air,speed,state=="result")
+				_receive_snapshot.rpc(multiplayer.get_unique_id(),race_id,distance,lateral,air,speed,state=="result",horse_variant)
 			else:
-				_submit_snapshot.rpc_id(1,race_id,distance,lateral,air,speed,state=="result")
+				_submit_snapshot.rpc_id(1,race_id,distance,lateral,air,speed,state=="result",horse_variant)
 		update_remote(delta)
 	place_camera(delta)
 	for o in obstacles:
@@ -619,25 +708,37 @@ func race_step(delta:float)->void:
 	var turn:=float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
 	var boost:=Input.is_physical_key_pressed(KEY_SHIFT) and energy>1
 	var target:=34.0 if boost else (26.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) else 20.0)
+	if not online:
+		target+=float([0, -0.5, 1.4,-0.8][horse_variant])
 	penalty=maxf(0,penalty-delta)
 	if penalty>0:
 		target=minf(target,10.0)
 	if Input.is_physical_key_pressed(KEY_DOWN):
 		target=10
 	speed=lerpf(speed,target,delta*1.6)
-	energy=clampf(energy+delta*(-28.0 if boost else 4.0),0,100)
+	energy=clampf(energy+delta*(-28.0 if boost else (5.5 if horse_variant==1 and not online else 4.0)),0,100)
 	lateral=clampf(lateral+turn*delta*(5.2+speed*0.12),-7,7)
 	if absf(lateral)>6.6:
 		speed*=1-delta
 	jump_cooldown=maxf(0,jump_cooldown-delta)
-	if Input.is_physical_key_pressed(KEY_SPACE) and air<=0 and jump_cooldown<=0 and energy>=7:
-		energy-=7
-		jump_cooldown=0.95
-		vert=7.3
+	var holding:=Input.is_key_pressed(KEY_SPACE) or Input.is_physical_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_J)
+	if holding and not jump_held:
+		jump_buffer=0.25
+	jump_held=holding
+	jump_buffer=maxf(0,jump_buffer-delta)
+	var prev_air:=air
+	if jump_buffer>0 and air<=0.01 and jump_cooldown<=0:
+		jump_buffer=0
+		# Jump is always available, even if stamina has reached zero.
+		energy=maxf(0,energy-3)
+		jump_cooldown=0.35
+		vert=8.85 if horse_variant!=3 or online else 9.15
 		air=0.01
 	if air>0:
-		vert-=15*delta
+		vert-=15.8*delta
 		air=maxf(0,air+vert*delta)
+		if air<=0:
+			vert=0
 	var old:=distance
 	distance+=speed*delta
 	for o in obstacles:
@@ -654,13 +755,14 @@ func race_step(delta:float)->void:
 			energy=minf(100,energy+38)
 			speed=35
 			notice.text="ЭРЧ ХҮЧ!"
-		elif air<(0.85 if o.kind=="water" else 0.68):
+		elif maxf(prev_air,air)<(0.45 if o.kind=="water" else (0.65 if o.kind=="log" else 1.30)):
 			speed*=0.27
 			energy=maxf(0,energy-15)
 			penalty=1.8
 			notice.text="СААД!  −15 ЭРЧ"
 		else:
-			continue
+			jumps_cleared+=1
+			notice.text="САЙН ҮСРЭЛТ!"
 		o.used=true
 		if o.kind in ["coin","boost"]:
 			o.node.hide()
@@ -820,7 +922,7 @@ func _begin_online(selected_track:int,round_id:int)->void:
 		get_tree().quit(0 if remote_horses.size()>0 else 2)
 
 @rpc("any_peer","call_remote","unreliable_ordered",1)
-func _submit_snapshot(round_id:int,d:float,x:float,j:float,v:float,finished:bool)->void:
+func _submit_snapshot(round_id:int,d:float,x:float,j:float,v:float,finished:bool,variant:int)->void:
 	if not multiplayer.is_server() or not online_started or round_id!=race_id:
 		return
 	var id:=multiplayer.get_remote_sender_id()
@@ -832,16 +934,16 @@ func _submit_snapshot(round_id:int,d:float,x:float,j:float,v:float,finished:bool
 		var old:Dictionary=remote_snapshots[id]
 		if d<float(old.d)-1.0 or d-float(old.d)>90:
 			return
-	_receive_snapshot.rpc(id,round_id,d,x,j,v,finished and d>=LENGTHS[track])
+	_receive_snapshot.rpc(id,round_id,d,x,j,v,finished and d>=LENGTHS[track],clampi(variant,0,3))
 
 @rpc("authority","call_local","unreliable_ordered",1)
-func _receive_snapshot(id:int,round_id:int,d:float,x:float,j:float,v:float,finished:bool)->void:
+func _receive_snapshot(id:int,round_id:int,d:float,x:float,j:float,v:float,finished:bool,variant:int)->void:
 	if round_id!=race_id or id==multiplayer.get_unique_id() or not online_started:
 		return
 	if not remote_horses.has(id):
 		var h:=Horse.new()
 		course.add_child(h)
-		h.build(Color("#a06c43"),Color.from_hsv(float(id%10)/10.0,0.7,0.8),id%99)
+		h.build(Color("#a06c43"),Color.from_hsv(float(id%10)/10.0,0.7,0.8),id%99,clampi(variant,0,3))
 		h.position=Vector3(curve(d)+x,height(d)+j+0.12,-d)
 		remote_horses[id]=h
 	remote_snapshots[id]={"d":d,"x":x,"j":j,"v":v,"finished":finished}

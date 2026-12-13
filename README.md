@@ -26,3 +26,9 @@ Godot 4.4.1 төсөл `native/` хавтаст бий. Бүрэн 3D camera, г
 - Hard single-player: alternating rock gates, water and log jumps, moving rocks, stamina penalties, faster AI.
 - Online host/join: 2–8 players, direct ENet UDP 27844. Host chooses track and starts after another player joins. Same LAN: enter host's local IP; internet: host must expose UDP 27844 through router/firewall or use a private mesh VPN. No public matchmaking or central game relay is included.
 - Build from source: `bash native/assets_setup.sh` first, then import Godot. Credits: [native/ASSET_CREDITS.md](native/ASSET_CREDITS.md).
+
+## V4 — Rider & Jump
+- Space / J / controller A: buffered jump; available even at zero stamina. Proper obstacle clearance and takeoff pitch. Camera no longer follows jump altitude exactly.
+- Four selectable rigged horse models, each with a single-player stat profile. Online retains balanced performance and syncs appearance.
+- Rigged human mounted with a custom seated pose, arm/leg/head rotations, saddle-relative movement. Textured pine and fallen-log assets; photogrammetry rock; animated water.
+- Jump regression: `godot --headless --path native -- --jump-test` checks a zero-stamina jump actually clears a log and exceeds 1.8m.
