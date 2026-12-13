@@ -9,6 +9,9 @@ var rider_choice:OptionButton
 var game_hud:Control
 var pause_button:Button
 var race_audio:AudioStreamPlayer
+var hoof_recording:AudioStreamPlayer
+var crowd_recording:AudioStreamPlayer
+var finish_recording:AudioStreamPlayer
 var spectator_body_mm:MultiMesh
 var spectator_head_mm:MultiMesh
 var spectator_arm_mm:MultiMesh
@@ -180,6 +183,47 @@ func build_race_audio()->void:
 	race_audio.stream=wav
 	race_audio.volume_db=-19.0
 	add_child(race_audio)
+	# Optional CC0 field recordings are loaded when the user supplies the files.
+	var audio_dir:="res://assets/audio/"
+	if FileAccess.file_exists(audio_dir+"horse-gallop.ogg"):
+		hoof_recording=AudioStreamPlayer.new()
+		hoof_recording.name="RecordedHorseGallop"
+		hoof_recording.stream=load(audio_dir+"horse-gallop.ogg")
+		hoof_recording.volume_db=-14.0
+		add_child(hoof_recording)
+		hoof_recording.finished.connect(_loop_hoof_recording)
+	if FileAccess.file_exists(audio_dir+"naadam-crowd.ogg"):
+		crowd_recording=AudioStreamPlayer.new()
+		crowd_recording.name="RecordedOutdoorCrowd"
+		var crowd_stream:=load(audio_dir+"naadam-crowd.ogg") as AudioStreamOggVorbis
+		if crowd_stream:
+			crowd_stream.loop=true
+			crowd_recording.stream=crowd_stream
+			crowd_recording.volume_db=-23.0
+			add_child(crowd_recording)
+	if FileAccess.file_exists(audio_dir+"crowd-cheer.ogg"):
+		finish_recording=AudioStreamPlayer.new()
+		finish_recording.name="RecordedFinishCheer"
+		finish_recording.stream=load(audio_dir+"crowd-cheer.ogg")
+		finish_recording.volume_db=-8.0
+		add_child(finish_recording)
+
+func _loop_hoof_recording()->void:
+	if state=="race" and is_instance_valid(hoof_recording):
+		hoof_recording.play()
+
+func start_race_audio()->void:
+	if is_instance_valid(hoof_recording):
+		hoof_recording.play()
+	elif is_instance_valid(race_audio):
+		race_audio.play()
+	if is_instance_valid(crowd_recording) and not crowd_recording.playing:
+		crowd_recording.play()
+
+func stop_race_audio()->void:
+	for player_audio in [race_audio,hoof_recording,crowd_recording]:
+		if is_instance_valid(player_audio) and player_audio.playing:
+			player_audio.stop()
 
 func mat(c: Color, rough := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -1418,8 +1462,7 @@ func build_gold_home(root:Control)->void:
 	home.add_child(edition)
 
 func show_home()->void:
-	if race_audio and race_audio.playing:
-		race_audio.stop()
+	stop_race_audio()
 	if online:
 		leave_online()
 	state="menu"
@@ -1487,8 +1530,9 @@ func toggle_pause()->void:
 		play_button.text="ҮРГЭЛЖЛҮҮЛЭХ  →"
 	elif state=="paused":
 		state="race"
-		if race_audio:
-			race_audio.stream_paused=false
+		for player_audio in [race_audio,hoof_recording,crowd_recording]:
+			if is_instance_valid(player_audio):
+				player_audio.stream_paused=false
 		notice.text=""
 		pause_button.text="Ⅱ"
 		panel.hide()
@@ -1543,8 +1587,7 @@ func start()->void:
 	build_course()
 	state="race"
 	home.hide()
-	if race_audio and not race_audio.playing:
-		race_audio.play()
+	start_race_audio()
 	countdown=3.2
 	panel.hide()
 	for h in rivals:
@@ -1666,8 +1709,10 @@ func _input(event:InputEvent)->void:
 func _physics_process(delta:float)->void:
 	if state=="race":
 		race_step(delta)
-	elif state=="paused" and race_audio and race_audio.playing:
-		race_audio.stream_paused=true
+	elif state=="paused":
+		for player_audio in [race_audio,hoof_recording,crowd_recording]:
+			if is_instance_valid(player_audio) and player_audio.playing:
+				player_audio.stream_paused=true
 
 func _process(delta:float)->void:
 	if game_hud:
@@ -1827,6 +1872,8 @@ func race_step(delta:float)->void:
 	energy=clampf(energy+delta*(-10.0 if boost else (2.8 if horse_variant==1 and not online else 2.0)),0,100)
 	if race_audio:
 		race_audio.volume_db=lerpf(-25.0,-17.0,clampf(speed/MAX_SPEED,0.0,1.0))
+	if hoof_recording:
+		hoof_recording.pitch_scale=lerpf(0.82,1.16,clampf(speed/MAX_SPEED,0.0,1.0))
 	if boost and speed>10.5:
 		notice.text="ЭРЧ ХҮЧ!"
 		toast_time=maxf(toast_time,0.18)
@@ -1932,8 +1979,9 @@ func race_step(delta:float)->void:
 	elif distance>=LENGTHS[track] and not free_ride:
 		finish_burst()
 		state="result"
-		if race_audio and race_audio.playing:
-			race_audio.stop()
+		stop_race_audio()
+		if is_instance_valid(finish_recording):
+			finish_recording.play()
 		game_hud.hide()
 		pause_button.hide()
 		dust.emitting=false
