@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-mkdir -p assets
+mkdir -p assets/audio
 get() {
   local name="$1" url="$2" digest="$3"
   if ! printf '%s  %s\n' "$digest" "assets/$name" | sha256sum -c --status 2>/dev/null; then
