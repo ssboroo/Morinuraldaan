@@ -37,6 +37,8 @@ get gravel-road-normal.jpg https://dl.polyhaven.org/file/ph-assets/Textures/jpg/
 get meadow-grass.jpg https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/leafy_grass_diff_2k.jpg 8e1c6d21365d4b89bc5a35ab664da98a78dbc3ab9ba6100474881c8619a5b113
 get meadow-normal.jpg https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/leafy_grass_nor_gl_2k.jpg df0cf0ce96e653f033e5b934d5b12995464bda027aa53bd12e329be889aa9f45
 
-if [[ ! -f assets/mongol-rider-rig.glb || ! -f assets/mongol-crowd.glb || rig_mongol.py -nt assets/mongol-rider-rig.glb ]]; then
-  blender -b -t 4 -P rig_mongol.py -- assets/mongol-man.glb assets/mongol-rider-rig.glb
+if [[ ! -f assets/mongol-rider-rig.glb || ! -f assets/mongol-crowd.glb || custom_rider.py -nt assets/mongol-rider-rig.glb ]]; then
+  blender -b -t 4 -P custom_rider.py -- assets/mongol-man.glb assets/mongol-rider-rig.glb
 fi
+test -s assets/mongol-rider-rig.glb
+test -s assets/mongol-crowd.glb
