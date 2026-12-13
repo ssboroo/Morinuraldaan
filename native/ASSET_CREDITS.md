@@ -24,3 +24,6 @@ Run `bash native/assets_setup.sh` before opening the Godot project. Asset downlo
 - https://polyhaven.com/a/grass_path_2 — 2K diffuse and OpenGL normal.
 License: https://polyhaven.com/license (CC0; commercial use permitted).
 Files downloaded via the official asset API and checked against its MD5 entries.
+
+## V16 illustration assets
+Original generated promotional artwork for KHULEG: hero, five track illustrations, five horse portraits and three gear illustrations. These are authored for this project; they are not screenshots of the game engine. V15 third-party 3D asset credits above remain applicable.

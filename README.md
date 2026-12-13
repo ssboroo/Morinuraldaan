@@ -137,3 +137,12 @@ This is a vertical-slice draft, not a claim of a finished AAA production.
 - Horse contact shadows, staggered gallop cycles, controller steering/acceleration, river slowdown for AI and player, and last-eight-second race replay without repeated rewards.
 - All V14 horses, stable, progression, equipment and direct-IP multiplayer retained.
 - Windows package: Khuleg-Emerald-Ultra-V15.exe; companion asset archive contains required GLBs and PBR textures. Headless verification does not establish native Windows GPU rendering or frame rate.
+
+## V16 — Legacy of the Steppe
+
+- Original illustrated main-menu key art, five track/chapter cards, five individual horse portraits, equipment illustrations and results gallery. The art is generated promotional illustration, not a representation of actual in-game GPU rendering.
+- Story mode connects five existing career races to chapter descriptions and actual unlocks (top three finish). Cards respect locks; quick race has all tracks.
+- Illustrated stable with functional horse selection, current XP and wallet, links to equipment purchasing and a switch to the live 3D horse preview. Existing training, purchase and equip logic remains authoritative.
+- Skippable 15-second opening cinematic using four illustrated shots, pan/zoom, fades, Mongolian captions and the existing original instrumental score. Replay from the home screen. Race-specific illustrated loading screen shown during course construction.
+- Live broadcast HUD with rank, clock, progress, route map, speed, stamina, warnings and selected horse portrait. Existing V15 gameplay and multiplayer retained.
+- Windows x64: Khuleg-Legacy-V16.exe. Companion asset ZIP includes inherited GLBs and V16 artwork. Extract into repository root before packaging. Test: --v16-test. Headless verification only; Windows display/GPU testing, full-motion character cinematics and Steam release certification are not complete.

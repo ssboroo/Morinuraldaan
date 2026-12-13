@@ -2,6 +2,9 @@ extends Node3D
 const Horse = preload("res://horse.gd")
 const Scale=preload("res://model_scale.gd")
 const DerbyHUD=preload("res://derby_hud.gd")
+const Presentation=preload("res://presentation.gd")
+var presentation:Control
+var loading_race=false
 const RaceAudio=preload("res://race_audio.gd")
 const CareerProfile=preload("res://career_profile.gd")
 const WEATHER_NAMES=["ЦЭЛМЭГ ТАЛ","ГОВИЙН НАР","ЦАСТ АЛТАЙ","БОРООТОЙ ХАНГАЙ","АЛТАН ҮДЭШ"]
@@ -261,6 +264,26 @@ func _ready() -> void:
 	build_ui()
 	build_course()
 	place_camera(0.0, true)
+	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
+		presentation.play_intro()
+	if "--v16-test" in OS.get_cmdline_user_args():
+		for key in ["hero","track0","track1","track2","track3","track4","horse0","horse1","horse2","horse3","horse4","gear0","gear1","gear2"]:
+			assert(presentation.art(key)!=null,key)
+		open_gold_section(0)
+		presentation._process(0.0)
+		assert(presentation.gallery.get_child_count()>10)
+		open_gold_section(3)
+		presentation._process(0.0)
+		assert(presentation.gallery.get_child_count()>15)
+		presentation.play_intro()
+		presentation._process(4.0)
+		assert(presentation.intro_active and presentation.intro_index==1)
+		presentation.skip_intro()
+		presentation.loading(track)
+		assert(presentation.curtain.visible)
+		presentation.curtain.hide()
+		print("V16: illustrated chapters, horses, equipment, intro and loading OK")
+		get_tree().quit()
 	if "--v15-test" in OS.get_cmdline_user_args():
 		assert(terrain_chunks>5)
 		for name in ["scanned_grass","scanned_grass_02","scanned_rock"]:assert(custom_scene(name)!=null)
@@ -1029,7 +1052,7 @@ func build_ui()->void:
 	col.add_theme_constant_override("separation",5)
 	panel.add_child(col)
 	var eyebrow:=Label.new()
-	eyebrow.text="ХҮЛЭГ  /  CINEMATIC GOLD"
+	eyebrow.text="ХҮЛЭГ  /  LEGACY OF THE STEPPE"
 	eyebrow.modulate=Color("#e9bb79")
 	eyebrow.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(eyebrow)
@@ -1218,7 +1241,7 @@ ESC  Түр зогсоох   /   V  Камер"
 	col.add_child(menu_back)
 	# Restrained typography and consistent button states across submenus.
 	menu_font=SystemFont.new()
-	menu_font.font_names=PackedStringArray(["Georgia","DejaVu Serif"])
+	menu_font.font_names=PackedStringArray(["Segoe UI","DejaVu Sans"])
 	var th:=Theme.new()
 	th.default_font=menu_font
 	th.default_font_size=19
@@ -1237,6 +1260,10 @@ ESC  Түр зогсоох   /   V  Камер"
 		th.set_color("font_hover_color",kind,menu_gold)
 	panel.theme=th
 	build_gold_home(root)
+	presentation=Presentation.new()
+	root.add_child(presentation)
+	presentation.setup(self)
+	if presentation.art("hero"):home_bg.texture=presentation.art("hero")
 	show_home()
 
 func build_gold_home(root:Control)->void:
@@ -1254,7 +1281,8 @@ func build_gold_home(root:Control)->void:
 	elif ResourceLoader.exists("res://gold_menu.jpg"):
 		home_bg.texture=load("res://gold_menu.jpg")
 	home.add_child(home_bg)
-	home_bg.hide() # live 3D horse and terrain behind the menu
+	home_bg.texture=presentation.art("hero") if is_instance_valid(presentation) else home_bg.texture
+	home_bg.show()
 	var fade:=TextureRect.new()
 	var g:=Gradient.new()
 	g.colors=PackedColorArray([Color(0.012,0.045,0.025,0.97),Color(0.015,0.06,0.035,0.75),Color(0,0,0,0)])
@@ -1285,7 +1313,7 @@ func build_gold_home(root:Control)->void:
 	menu.size=Vector2(410,335)
 	menu.add_theme_constant_override("separation",5)
 	home.add_child(menu)
-	var words:=["КАРЬЕР","ШУУД УРАЛДААН","ОНЛАЙН","МИНИЙ ХҮЛЭГ","ТОХИРГОО","ГАРАХ"]
+	var words:=["ТҮҮХЭН АЯЛАЛ","ШУУД УРАЛДААН","ОНЛАЙН","МОРИН САН & ДЭЛГҮҮР","ТОХИРГОО","ГАРАХ"]
 	for i in range(words.size()):
 		var b:=Button.new()
 		b.text=words[i]
@@ -1315,11 +1343,17 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="EMERALD ULTRA  /  V15"
+	edition.text="LEGACY OF THE STEPPE  /  V16"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
 	home.add_child(edition)
+	var cinematic:=Button.new()
+	cinematic.text="▶   НЭЭЛТИЙН КИНО"
+	cinematic.position=Vector2(56,625)
+	cinematic.size=Vector2(310,42)
+	cinematic.pressed.connect(func():presentation.play_intro())
+	home.add_child(cinematic)
 
 func show_home()->void:
 	if is_instance_valid(replay_label):replay_label.hide()
@@ -1443,6 +1477,7 @@ func select_track(i:int)->void:
 	refresh_profile()
 
 func request_start()->void:
+	if loading_race:return
 	if state=="paused":
 		toggle_pause()
 		return
@@ -1452,7 +1487,14 @@ func request_start()->void:
 			track=mini(track+1,4)
 			course_choice.select(track)
 			advance_pending=false
-		start()
+		if DisplayServer.get_name()=="headless":start()
+		else:
+			loading_race=true
+			presentation.loading(track)
+			await get_tree().create_timer(0.15).timeout
+			start()
+			await presentation.loaded()
+			loading_race=false
 	elif multiplayer.is_server() and not peer_ids.is_empty():
 		race_id+=1
 		online_started=true
@@ -1471,6 +1513,7 @@ func start()->void:
 	countdown=6
 	game_hud.start_count=countdown
 	game_hud.race_name=NAMES[track]
+	game_hud.portrait=presentation.art("horse"+str(horse_variant))
 	panel.hide()
 	for h in rivals:
 		h.show()
@@ -1524,6 +1567,12 @@ func position_horses(delta:float,turn:float)->void:
 		h.contact_shadow(float(h.get_meta("ai_air",0.0)))
 
 func _input(event:InputEvent)->void:
+	if is_instance_valid(presentation) and presentation.intro_active:
+		if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE]:
+			presentation.skip_intro()
+			get_viewport().set_input_as_handled()
+		return
+	if loading_race:return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if state=="race" and (event.keycode in [KEY_SPACE,KEY_J] or event.physical_keycode in [KEY_SPACE,KEY_J]):
 			jump_buffer=0.25

@@ -1,5 +1,6 @@
 extends Control
 var rank:=1
+var portrait:Texture2D
 var rank_flash:=0.0
 var weather_name:=""
 var racers:=8
@@ -51,6 +52,21 @@ func _draw()->void:
 		draw_line(Vector2(w/2-160,h*0.815),Vector2(w/2+160,h*0.815),gold,1.5,true)
 		centered(race_name,w/2,h*0.85,18,gold,serif)
 		return
+	# Premium broadcast plates; all figures remain live race telemetry.
+	draw_rect(Rect2(20,20,172,104),Color(0.025,0.055,0.046,0.88))
+	draw_rect(Rect2(20,20,172,2),gold)
+	if portrait:
+		draw_texture_rect(portrait,Rect2(20,136,68,68),false)
+		draw_rect(Rect2(20,136,68,68),gold,false,1.0)
+	draw_rect(Rect2(w/2-241,12,482,83),Color(0.025,0.055,0.046,0.83))
+	draw_rect(Rect2(w/2-241,12,482,2),gold)
+	draw_rect(Rect2(w-228,20,205,82),Color(0.025,0.055,0.046,0.88))
+	draw_rect(Rect2(w-228,20,205,2),gold)
+	draw_rect(Rect2(20,h-104,180,84),Color(0.025,0.055,0.046,0.82))
+	draw_rect(Rect2(20,h-104,180,2),gold)
+	draw_rect(Rect2(w-207,h-210,185,190),Color(0.025,0.055,0.046,0.83))
+	draw_rect(Rect2(w-207,h-210,185,2),gold)
+	centered("ЗАМЫН ЗУРАГ",w-114,h-192,12,gold)
 	# Broadcast HUD: actual rank, track/time, responsive central tachometer.
 	label("%02d"%rank,Vector2(36,78),66+int(rank_flash*4),gold,serif)
 	label("/ %02d"%racers,Vector2(132,72),30,white,serif)
