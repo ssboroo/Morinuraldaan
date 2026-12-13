@@ -57,8 +57,9 @@ func _draw()->void:
 	centered(race_name,w*0.5,39,19,white,serif)
 	centered(horse_name+"  ·  "+horse_tag,w*0.5,59,10,gold)
 	# Long-form course progress with competitor positions.
-	var x0:=w*0.5-compact?120.0:190.0
-	var x1:=w*0.5+compact?120.0:190.0
+	var map_half:float=120.0 if compact else 190.0
+	var x0:=w*0.5-map_half
+	var x1:=w*0.5+map_half
 	draw_line(Vector2(x0,88),Vector2(x1,88),Color(0,0,0,0.65),6,true)
 	draw_line(Vector2(x0,88),Vector2(x1,88),Color(0.9,0.88,0.82,0.72),1.2,true)
 	draw_line(Vector2(x0,88),Vector2(lerpf(x0,x1,clampf(progress,0,1)),88),gold,3,true)
