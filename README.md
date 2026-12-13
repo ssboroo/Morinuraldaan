@@ -98,3 +98,12 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - Custom horse restores its original source proportions by applying the inverse of the initial 0.96/1.33/1.50 mesh-fitting factors, keeping its previous world height. Rider pelvis raised from 1.42 m to 1.70 m above ground, saddle scaled uniformly and positioned separately under the pelvis. Rider size 1.692 m standing-equivalent. Existing synchronized spine, reins, stirrups and animations preserved.
 - New scale regression explicitly verifies equal X/Y/Z scale on every placed static model, in addition to dimensions and mounted pelvis clearance. Jump, AI, smoke and UI regressions are unchanged.
 - Windows executable: Khuleg-Cinematic-Gold-V11.exe. Existing V9 optional model archive remains compatible. Actual mounted asset render checked from front and side; Windows native rendering and FPS are not verified in this environment.
+
+
+## V12 — Optimized Foundation
+
+- Preserves the V11 horse/rider proportions, saddle clearance, career progress, courses, and multiplayer implementation; V12 work is isolated on the `v12/optimized-foundation` branch.
+- Balanced rendering defaults for wider Windows GPU compatibility: 2048 directional shadow map (down from 4096), anisotropic filtering level 2, 60 FPS cap, VSync enabled, and a 60 Hz physics tick.
+- Keeps the existing Godot Compatibility renderer and 1280×720 baseline. These are conservative defaults, not a claim of a measured FPS gain; actual frame-time profiling on target Windows hardware is still required.
+- Windows CI now runs the full existing regression set before export: `--smoke-test`, `--jump-test`, `--ai-test`, `--ui-test`, and `--scale-test`.
+- Windows x64 artifact: `Khuleg-Windows-x64` from the GitHub Actions run. The artifact is published only if every test and export step succeeds.
