@@ -7,6 +7,8 @@ var best:Dictionary={}
 var best_rank:Dictionary={}
 var total_clears:int=0
 var last_reward:=0
+var expedition_stage:int=0
+const EXPEDITION_REWARDS=[15,20,25,30,40,55]
 var stable=preload("res://stable_profile.gd").new()
 var starter_claimed:=false
 func load_file(path:String="user://profile_v12.cfg")->void:
@@ -26,6 +28,7 @@ func load_file(path:String="user://profile_v12.cfg")->void:
 	var rankings=cfg.get_value("profile","best_rank",{})
 	best_rank=rankings if rankings is Dictionary else {}
 	total_clears=maxi(0,int(cfg.get_value("profile","total_clears",0)))
+	expedition_stage=clampi(int(cfg.get_value("profile","expedition_stage",0)),0,EXPEDITION_REWARDS.size())
 	stable.restore(cfg)
 	starter_claimed=bool(cfg.get_value("stable","starter_claimed",false))
 	if not starter_claimed and path=="user://profile_v12.cfg":
@@ -46,7 +49,7 @@ func finish(track:int,rank:int,seconds:float,collected:int,clears:int=0)->bool:
 	return record
 func save_file(path:String="user://profile_v12.cfg")->int:
 	var c:=ConfigFile.new()
-	for key in ["races","wins","medals","tokens","best","best_rank","total_clears"]:c.set_value("profile",key,get(key))
+	for key in ["races","wins","medals","tokens","best","best_rank","total_clears","expedition_stage"]:c.set_value("profile",key,get(key))
 	stable.store(c)
 	c.set_value("stable","starter_claimed",starter_claimed)
 	return c.save(path)
@@ -71,3 +74,20 @@ func achievement_count()->int:
 	for a in achievements():
 		if a.progress>=a.goal:result+=1
 	return result
+
+
+# Claim sequential story objectives once. Wallet, XP and checkpoint share a save.
+func claim_expedition(stage:int,horse_index:int,path:String="user://profile_v12.cfg")->int:
+	if stage!=expedition_stage or stage<0 or stage>=EXPEDITION_REWARDS.size():return -1
+	var reward:int=EXPEDITION_REWARDS[stage]
+	var h:Dictionary=stable.horse(horse_index)
+	var old_xp:int=h.xp
+	tokens+=reward
+	h.xp+=10+stage*5
+	expedition_stage+=1
+	if save_file(path)!=OK:
+		expedition_stage-=1
+		tokens-=reward
+		h.xp=old_xp
+		return -1
+	return reward

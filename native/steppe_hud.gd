@@ -18,18 +18,26 @@ func _draw()->void:
 	if not is_instance_valid(world) or not is_instance_valid(world.mount):return
 	var w=size.x
 	var h=size.y
-	draw_rect(Rect2(22,22,410,112),Color(0.025,0.06,0.045,.86))
-	draw_rect(Rect2(22,22,410,2),gold)
+	draw_rect(Rect2(22,22,490,176),Color(0.025,0.06,0.045,.86))
+	draw_rect(Rect2(22,22,490,2),gold)
 	text_at("ХҮЛЭГ  /  ТАЛ НУТГИЙН АЯЛАЛ",Vector2(36,55),22,gold)
 	text_at("НЭЭСЭН ГАЗАР  %d / %d"%[world.discovered.size(),world.PLACES.size()],Vector2(36,85),17)
 	text_at(world.current_location,Vector2(36,114),17,white)
-	draw_rect(Rect2(22,h-100,520,76),Color(0.025,0.06,0.045,.86))
-	text_at("W / ↑ Хурд   S / ↓ Зогс   A D / ← → Чиглэл",Vector2(35,h-72),15)
-	text_at("SPACE Үсрэх   V Камер   N Өдөр/орой   ESC Буцах",Vector2(35,h-44),15,gold)
-	draw_rect(Rect2(w/2-118,h-105,236,78),Color(0.025,0.06,0.045,.88))
-	text_at("%02d КМ/Ц"%roundi(world.velocity*3.6),Vector2(w/2-75,h-65),31)
-	draw_rect(Rect2(w/2-100,h-44,200,6),Color("#243a31"))
-	draw_rect(Rect2(w/2-100,h-44,2*world.stamina,6),gold)
+	var target:Dictionary=world.quest_target()
+	var progress:int=world.game.profile.expedition_stage
+	text_at("АЯЛЛЫН ДААЛГАВАР   %d / 6"%progress,Vector2(36,142),16,gold)
+	if not target.done:
+		text_at(target.title+"  ·  %d м"%roundi(world.quest_distance()),Vector2(36,167),16,white)
+		text_at(target.text,Vector2(36,190),13)
+	else:text_at("БҮХ ДААЛГАВАР ДУУССАН",Vector2(36,167),17,gold)
+	draw_rect(Rect2(22,h-112,610,88),Color(0.025,0.06,0.045,.86))
+	text_at("W / ↑ Хурд   S / ↓ Зогс   A D / ← → Чиглэл",Vector2(35,h-84),15)
+	text_at("E Даалгавар  ·  V Камер  ·  N Өдөр/орой  ·  B Цаг агаар",Vector2(35,h-58),14,gold)
+	text_at("P Фото горим  ·  F12 Зураг  ·  ESC Буцах",Vector2(35,h-35),13,white)
+	draw_rect(Rect2(w-258,h-105,236,78),Color(0.025,0.06,0.045,.88))
+	text_at("%02d КМ/Ц"%roundi(world.velocity*3.6),Vector2(w-215,h-65),31)
+	draw_rect(Rect2(w-240,h-44,200,6),Color("#243a31"))
+	draw_rect(Rect2(w-240,h-44,2*world.stamina,6),gold)
 	var m=Rect2(w-254,22,232,232)
 	draw_rect(m,Color("#10291f"))
 	draw_rect(m,gold,false,2)
@@ -43,10 +51,22 @@ func _draw()->void:
 		draw_circle(map_point(a.pos,m),5,gold if world.discovered.has(i) else Color("#87958b"))
 	var pos=Vector2(world.mount.position.x,world.mount.position.z)
 	var q=map_point(pos,m)
+	if not target.done:
+		var mark=map_point(target.pos,m)
+		draw_dashed_line(q,mark,gold,1.4,5,true)
+		draw_circle(mark,9,gold,false,2,true)
+		draw_circle(mark,3,gold)
 	draw_circle(q,6,white)
 	draw_line(q,q+Vector2(-sin(world.heading),-cos(world.heading))*13,white,2.5,true)
 	text_at("↑ N",Vector2(w-244,44),14,gold)
 	var nearest=world.nearest_place()
 	text_at(nearest.label+"  %d м"%roundi(nearest.distance),Vector2(w-254,280),16,gold)
+	if not target.done and world.quest_distance()<28 and world.velocity<1.8:
+		draw_rect(Rect2(w/2-178,h*.68,356,46),Color(.025,.06,.04,.92))
+		text_at("E  ·  ДААЛГАВАР БИЕЛҮҮЛЭХ",Vector2(w/2-155,h*.68+30),19,gold)
+	if world.notice_timer>0 and not world.quest_notice.is_empty():
+		var ww=font.get_string_size(world.quest_notice,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x+36
+		draw_rect(Rect2(w/2-ww/2,245,ww,44),Color(.025,.06,.04,.94))
+		text_at(world.quest_notice,Vector2(w/2-ww/2+18,273),17,gold)
 func map_point(p:Vector2,rect:Rect2)->Vector2:
 	return rect.position+(p+Vector2.ONE*world.LIMIT)/(world.LIMIT*2.0)*rect.size

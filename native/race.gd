@@ -268,6 +268,46 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		presentation.play_intro()
+	if "--v20-test" in OS.get_cmdline_user_args():
+		var p=CareerProfile.new()
+		p.tokens=30
+		var test_path="user://v20_quest_test.cfg"
+		assert(p.claim_expedition(1,0,test_path)==-1)
+		assert(p.claim_expedition(0,0,test_path)==15 and p.tokens==45)
+		assert(p.claim_expedition(0,0,test_path)==-1 and p.tokens==45)
+		var restored=CareerProfile.new()
+		restored.load_file(test_path)
+		assert(restored.expedition_stage==1 and restored.stable.horse(0).xp==10)
+		for stage in range(1,6):assert(restored.claim_expedition(stage,0,test_path)>0)
+		assert(restored.expedition_stage==6 and restored.claim_expedition(6,0,test_path)==-1)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+		start_exploration()
+		assert(exploration.herd.size()==4 and is_instance_valid(exploration.rain))
+		var balance:int=profile.tokens
+		assert(not exploration.interact() and profile.tokens==balance)
+		var original_profile=profile
+		profile=CareerProfile.new()
+		var q=exploration.quest_target()
+		exploration.mount.position=Vector3(q.pos.x,exploration.ground(q.pos.x,q.pos.y)+.12,q.pos.y)
+		exploration.velocity=0.0
+		assert(exploration.interact(test_path) and profile.expedition_stage==1 and profile.tokens==15)
+		assert(not exploration.interact(test_path) and profile.tokens==15)
+		profile=original_profile
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(test_path))
+		exploration.cycle_weather()
+		exploration.cycle_weather()
+		assert(exploration.weather_mode==2 and exploration.rain.emitting)
+		exploration.toggle_photo()
+		assert(exploration.photo_mode and not exploration.hud.visible)
+		var loc=exploration.mount.position
+		exploration.step(.1,1,0,true)
+		assert(exploration.mount.position==loc)
+		exploration.toggle_photo()
+		assert(exploration.hud.visible)
+		show_home()
+		assert(state=="menu" and course.visible)
+		print("V20: persistent ordered expedition, duplicate claim rejection, live herd, weather, photo freeze and return OK")
+		get_tree().quit()
 	if "--v19-test" in OS.get_cmdline_user_args():
 		var wallet:int=profile.tokens
 		var races_before:int=profile.races
@@ -1415,7 +1455,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="WILD STEPPE  /  V19"
+	edition.text="LEGENDS OF THE STEPPE  /  V20"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1648,14 +1688,29 @@ func position_horses(delta:float,turn:float)->void:
 func _input(event:InputEvent)->void:
 	if state=="explore" and is_instance_valid(exploration):
 		if loading_race:return
+		if exploration.photo_mode:exploration.photo_input(event)
 		if event is InputEventKey and event.pressed and not event.echo:
 			match event.keycode:
-				KEY_ESCAPE:show_home()
-				KEY_SPACE:exploration.jump_pending=true
+				KEY_ESCAPE:
+					if exploration.photo_mode:exploration.toggle_photo()
+					else:show_home()
+				KEY_SPACE:exploration.jump_pending=not exploration.photo_mode
 				KEY_V:exploration.camera_mode=(exploration.camera_mode+1)%3
+				KEY_E:exploration.interact()
+				KEY_B:exploration.cycle_weather()
+				KEY_P:exploration.toggle_photo()
+				KEY_F12:exploration.capture_photo()
 				KEY_N:
 					exploration.evening=not exploration.evening
 					exploration.apply_sun()
+		if event is InputEventJoypadButton and event.pressed:
+			match event.button_index:
+				JOY_BUTTON_A:exploration.jump_pending=true
+				JOY_BUTTON_X:exploration.interact()
+				JOY_BUTTON_Y:exploration.camera_mode=(exploration.camera_mode+1)%3
+				JOY_BUTTON_B:
+					if exploration.photo_mode:exploration.toggle_photo()
+					else:show_home()
 		return
 	if is_instance_valid(presentation) and presentation.intro_active:
 		if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE]:
@@ -1696,7 +1751,15 @@ func _physics_process(delta:float)->void:
 		var throttle=1.0 if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) else -1.0
 		if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):throttle=-1.0
 		var turn=float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
-		exploration.step(delta,throttle,turn,Input.is_physical_key_pressed(KEY_SHIFT))
+		var boost=Input.is_physical_key_pressed(KEY_SHIFT)
+		var joy=Input.get_connected_joypads()
+		if joy.size()>0:
+			var x=Input.get_joy_axis(joy[0],JOY_AXIS_LEFT_X)
+			if absf(x)>.16:turn=clampf(turn+x,-1,1)
+			if Input.get_joy_axis(joy[0],JOY_AXIS_TRIGGER_RIGHT)>.25:throttle=1.0
+			if Input.get_joy_axis(joy[0],JOY_AXIS_TRIGGER_LEFT)>.25:throttle=-1.0
+			boost=boost or Input.is_joy_button_pressed(joy[0],JOY_BUTTON_RIGHT_SHOULDER)
+		exploration.step(delta,throttle,turn,boost)
 		return
 	if state=="race":
 		race_step(delta)

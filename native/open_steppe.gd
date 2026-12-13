@@ -37,6 +37,22 @@ var terrain_count=0
 var decor_assets:Dictionary={}
 var terrain_material:ShaderMaterial
 var started=false
+const QUEST_ORDER=[0,5,3,1,2,4]
+const QUEST_TITLES=["УЯАЧИЙН ЗАХИА","ЗУНЫ БЭЛЧЭЭР","ОЙН ЗАМ","ГОЛЫН ГАРЦ","ХӨХ ХАДАТ ДАВАА","АЛТАН ОВОО"]
+const QUEST_TEXT=["Уяачийн хотод очиж захиагаа ав.","Бэлчээрийн хүлгүүдийг эргэ.","Хангайн ойд хүрч замаа тэмдэглэ.","Гүехэн голын гарцад оч.","Хөх хадат давааг дав.","Чулуун овоонд аяллаа дуусга."]
+var quest_notice=""
+var notice_timer:float=0.0
+var weather_mode:int=0
+var rain:CPUParticles3D
+var herd:Array[Dictionary]=[]
+var waypoint:Node3D
+var photo_mode=false
+var photo_yaw=0.0
+var photo_pitch=.22
+var photo_distance=7.0
+var photo_drag=false
+var weather_clock:float=0.0
+
 func setup(g:Node)->void:
 	game=g
 	noise.seed=19024
@@ -71,6 +87,9 @@ func setup(g:Node)->void:
 	game.screen.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stream_near(true)
+	build_herd()
+	build_waypoint()
+	build_rain()
 	started=true
 	camera_update(1,true)
 	apply_sun()
@@ -292,7 +311,9 @@ func nearest_place()->Dictionary:
 		if d<near.distance:near={"label":place.label,"distance":d}
 	return near
 func step(dt:float,throttle:float,turn:float,boost:bool=false)->void:
-	if not started:return
+	if not started or photo_mode:return
+	notice_timer=maxf(0,notice_timer-dt)
+	update_herd(dt)
 	var old=mount.position
 	var wet=ground(old.x,old.z)<.24
 	var target=0.0 if throttle<0 else (4.0 if throttle==0 else (15.0 if boost and stamina>0 else 10.8))
@@ -351,6 +372,18 @@ func step(dt:float,throttle:float,turn:float,boost:bool=false)->void:
 	game.sound.update(dt,velocity,air,3 if wet else 0,velocity>.3)
 func camera_update(dt:float,instant:bool=false)->void:
 	if not is_instance_valid(mount):return
+	if is_instance_valid(rain):
+		rain.position=game.camera.position+Vector3(0,5,-4)
+		rain.emitting=weather_mode==2
+	if photo_mode:
+		var target=mount.position+Vector3.UP*1.12
+		var offset=Vector3(sin(photo_yaw)*cos(photo_pitch),sin(photo_pitch),cos(photo_yaw)*cos(photo_pitch))*photo_distance
+		var p=target+offset
+		p.y=maxf(p.y,ground(p.x,p.z)+.5)
+		game.camera.position=p
+		game.camera.look_at(target)
+		game.camera.fov=48
+		return
 	var distance=[5.5,9.0,13.5][camera_mode]
 	var up=[2.6,4.1,8.4][camera_mode]
 	var back=Vector3(sin(heading),0,cos(heading))
@@ -365,10 +398,170 @@ func apply_sun()->void:
 	game.sun_light.light_energy=.83 if evening else .93
 	game.sky_env.ambient_light_color=Color("#dcc5aa") if evening else Color("#d1e6f1")
 	game.sky_env.ambient_light_energy=.40
-	game.sky_env.fog_density=.0018
+	game.sky_env.fog_density=.006 if weather_mode==2 else (.003 if weather_mode==1 else .0018)
+	if terrain_material:terrain_material.set_shader_parameter("rain_wetness",1.0 if weather_mode==2 else 0.0)
 	game.sky_material.set_shader_parameter("weather_tint",game.sun_light.light_color)
-	game.sky_material.set_shader_parameter("overcast",0.0)
+	game.sky_material.set_shader_parameter("overcast",.85 if weather_mode==2 else (.45 if weather_mode==1 else 0.0))
 	game.sky_material.set_shader_parameter("golden",.85 if evening else 0.0)
-	game.sound.weather(0)
+	if weather_mode==2:
+		game.sun_light.light_color=Color("#b4c8d6")
+		game.sun_light.light_energy=.42
+		game.sky_env.ambient_light_color=Color("#becbd4")
+		game.sky_material.set_shader_parameter("weather_tint",game.sun_light.light_color)
+	if is_instance_valid(rain):rain.emitting=weather_mode==2
+	game.sound.weather(3 if weather_mode==2 else 0)
 func _exit_tree()->void:
 	if is_instance_valid(hud):hud.queue_free()
+
+
+func quest_target()->Dictionary:
+	var stage:int=game.profile.expedition_stage
+	if stage>=QUEST_ORDER.size():return {"label":"АЯЛАЛ ДУУССАН","pos":Vector2(mount.position.x,mount.position.z),"done":true}
+	var p:Dictionary=PLACES[QUEST_ORDER[stage]]
+	return {"label":p.label,"pos":p.pos,"done":false,"title":QUEST_TITLES[stage],"text":QUEST_TEXT[stage]}
+func quest_distance()->float:
+	var target=quest_target()
+	return Vector2(mount.position.x,mount.position.z).distance_to(target.pos)
+func interact(save_path:String="user://profile_v12.cfg")->bool:
+	if photo_mode:return false
+	var stage:int=game.profile.expedition_stage
+	if stage>=QUEST_ORDER.size():
+		quest_notice="АЛТАН АЯЛАЛ БҮРЭН ДУУССАН"
+		notice_timer=4
+		return false
+	if quest_distance()>28.0 or velocity>1.8:
+		quest_notice="ЗОРИЛТОТ ГАЗАРТ ОЧООД ЗОГСОНО УУ"
+		notice_timer=3
+		return false
+	var reward:int=game.profile.claim_expedition(stage,game.horse_variant,save_path)
+	if reward<0:return false
+	quest_notice="%s  ✓   +%d ШАГАЙ   +%d XP"%[QUEST_TITLES[stage],reward,10+stage*5]
+	notice_timer=5
+	game.sound.effect("go",-9,1.1)
+	build_waypoint()
+	return true
+func build_waypoint()->void:
+	if is_instance_valid(waypoint):waypoint.queue_free()
+	var target=quest_target()
+	if target.done:return
+	waypoint=Node3D.new()
+	add_child(waypoint)
+	waypoint.position=Vector3(target.pos.x,ground(target.pos.x,target.pos.y),target.pos.y)
+	var beam=MeshInstance3D.new()
+	var cylinder=CylinderMesh.new()
+	cylinder.top_radius=.055
+	cylinder.bottom_radius=.055
+	cylinder.height=9.0
+	beam.mesh=cylinder
+	var mat=StandardMaterial3D.new()
+	mat.albedo_color=Color("#efc26f")
+	mat.emission_enabled=true
+	mat.emission=Color("#d99c3c")
+	mat.emission_energy_multiplier=1.1
+	beam.material_override=mat
+	beam.position.y=4.5
+	waypoint.add_child(beam)
+	var label=Label3D.new()
+	label.text="◆  "+target.label
+	label.font_size=44
+	label.pixel_size=.019
+	label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	label.modulate=Color("#ffdb91")
+	label.position.y=9.4
+	label.outline_size=9
+	label.visibility_range_end=230
+	waypoint.add_child(label)
+func build_herd()->void:
+	# Actual rigged horse models, unmounted; local herds only animate near the player.
+	var rng=RandomNumberGenerator.new()
+	rng.seed=20190
+	for i in range(4):
+		var loc=PLACES[5].pos if i<3 else PLACES[0].pos
+		var center=loc+Vector2(30+i*6,26+i*3)
+		var h=Horse.new()
+		add_child(h)
+		h.build(game.HORSE_COATS[(i+1)%5],game.RIDER_COLORS[i%4],i+1,(i+1)%5)
+		h.rider.hide()
+		if is_instance_valid(h.saddle_visual):h.saddle_visual.hide()
+		for piece in h.reins+h.stirrups+h.stirrup_leathers:piece.hide()
+		h.position=Vector3(center.x,ground(center.x,center.y)+.12,center.y)
+		h.visible=false
+		herd.append({"node":h,"center":center,"phase":rng.randf_range(0,TAU),"angle":0.0})
+func update_herd(dt:float)->void:
+	for row in herd:
+		var h:Node3D=row.node
+		var near=Vector2(mount.position.x,mount.position.z).distance_to(row.center)<120.0
+		h.visible=near
+		if not near:continue
+		row.phase+=dt*.19
+		var destination:Vector2=row.center+Vector2(cos(row.phase),sin(row.phase))*8
+		var dir=destination-Vector2(h.position.x,h.position.z)
+		var v=minf(1.6,dir.length()/maxf(dt,.001))
+		if dir.length()>.01:
+			var heading_target=atan2(-dir.x,-dir.y)
+			row.angle=lerp_angle(row.angle,heading_target,clampf(dt*3,0,1))
+			var p=Vector2(h.position.x,h.position.z).move_toward(destination,v*dt)
+			h.position=Vector3(p.x,ground(p.x,p.y)+.12,p.y)
+			h.rotation.y=row.angle
+		h.animate(dt,v,false,0)
+		h.contact_shadow(0)
+func build_rain()->void:
+	rain=CPUParticles3D.new()
+	rain.amount=360
+	rain.lifetime=1.1
+	rain.local_coords=true
+	rain.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+	rain.emission_box_extents=Vector3(13,5,13)
+	rain.direction=Vector3(.16,-1,.06)
+	rain.spread=4
+	rain.gravity=Vector3(0,-9,0)
+	rain.initial_velocity_min=8
+	rain.initial_velocity_max=13
+	var mesh=QuadMesh.new()
+	mesh.size=Vector2(.013,.30)
+	var mat=StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+	mat.albedo_color=Color(.77,.88,1,.38)
+	mesh.material=mat
+	rain.mesh=mesh
+	rain.emitting=false
+	add_child(rain)
+func cycle_weather()->void:
+	weather_mode=(weather_mode+1)%3
+	apply_sun()
+	quest_notice=["ЦЭЛМЭГ","ҮҮЛЭРХЭГ","БОРОО"][weather_mode]
+	notice_timer=2
+func toggle_photo()->void:
+	photo_mode=not photo_mode
+	photo_drag=false
+	jump_pending=false
+	hud.visible=not photo_mode
+	if photo_mode:
+		photo_yaw=heading+.8
+		photo_pitch=.22
+		photo_distance=7
+		velocity=0
+		game.sound.update(.1,0,0,0,false)
+	else:camera_update(.016,true)
+func photo_input(event:InputEvent)->void:
+	if not photo_mode:return
+	if event is InputEventMouseButton:
+		if event.button_index==MOUSE_BUTTON_LEFT:photo_drag=event.pressed
+		if event.pressed and event.button_index==MOUSE_BUTTON_WHEEL_UP:photo_distance=maxf(2.4,photo_distance*.9)
+		if event.pressed and event.button_index==MOUSE_BUTTON_WHEEL_DOWN:photo_distance=minf(22,photo_distance*1.1)
+	elif event is InputEventMouseMotion and photo_drag:
+		photo_yaw-=event.relative.x*.008
+		photo_pitch=clampf(photo_pitch+event.relative.y*.004,-.1,1.12)
+func capture_photo()->void:
+	if not photo_mode or DisplayServer.get_name()=="headless":return
+	await RenderingServer.frame_post_draw
+	if not is_instance_valid(game):return
+	var folder="user://photos"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	var stamp=Time.get_datetime_string_from_system().replace(":","-")
+	var image=game.get_viewport().get_texture().get_image()
+	var result=image.save_png(folder+"/Khuleg-"+stamp+".png")
+	quest_notice="ЗУРАГ ХАДГАЛАГДЛАА" if result==OK else "ЗУРАГ ХАДГАЛЖ ЧАДСАНГҮЙ"
+	notice_timer=5

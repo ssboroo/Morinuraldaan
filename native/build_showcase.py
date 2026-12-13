@@ -7,8 +7,8 @@ root=Path(__file__).resolve().parent
 if not (root/'audio'/'score.pcm').exists():
  subprocess.run([sys.executable,str(root/'generate_audio.py')],check=True)
 old=root.parent/'dist'/'Khuleg-Custom-V7.exe'
-out=root.parent/'dist'/'Khuleg-Wild-Steppe-V19.exe'
-pack=root.parent/'dist'/'Khuleg-Wild-Steppe-V19.pck'
+out=root.parent/'dist'/'Khuleg-Legends-V20.exe'
+pack=root.parent/'dist'/'Khuleg-Legends-V20.pck'
 def align(n):return (n+15)&~15
 with old.open('rb') as f:
  f.seek(-12,2);length=struct.unpack('<Q',f.read(8))[0];assert f.read(4)==b'GDPC'
