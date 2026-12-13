@@ -356,7 +356,8 @@ func _ready() -> void:
 		get_tree().quit(0)
 	if "--crowd-test" in OS.get_cmdline_user_args():
 		assert(is_instance_valid(spectator_body_mm) and is_instance_valid(spectator_head_mm) and is_instance_valid(spectator_arm_mm))
-		assert(spectator_phase.size()>0 and spectator_arm_base.size()==spectator_phase.size()*2)
+		assert(spectator_phase.size()>0 and (spectator_arm_base.is_empty() or spectator_arm_base.size()==spectator_phase.size()*2))
+		assert(not (spectator_body_mm.mesh is CapsuleMesh),"Naadam crowd should use the textured Mongolian character asset")
 		var before:=spectator_body_mm.get_instance_transform(0)
 		animate_spectators()
 		var after:=spectator_body_mm.get_instance_transform(0)
