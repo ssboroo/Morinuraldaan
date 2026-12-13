@@ -322,12 +322,23 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 		anim.speed_scale = 1.0 if speed<0.8 or airborne else clampf(speed/13.0,0.7,1.6)
 		anim.advance(delta)
 		stabilize_tail()
-	trunk.position.y = absf(sin(elapsed))*0.04*intensity
+	# Layered gallop response: suspension, shoulder drive and rider balance
+	# are phase-locked to speed while the imported rig keeps its authored leg cycle.
+	var stride_phase:=elapsed*1.72
+	var suspension:=absf(sin(stride_phase))
+	var drive:=sin(stride_phase)
+	trunk.position.y = lerpf(trunk.position.y,0.018+ suspension*0.055*intensity,clampf(delta*15.0,0,1))
 	trunk.rotation.z = lerpf(trunk.rotation.z,-turn*0.18,delta*7.0)
-	trunk.rotation.x = lerpf(trunk.rotation.x,clampf(vertical_speed*0.035,-0.28,0.28) if airborne else sin(elapsed)*0.02*intensity,clampf(delta*12,0,1))
-	rider.rotation.x = -0.03-intensity*0.11+sin(elapsed)*0.025
+	var body_pitch:=clampf(vertical_speed*0.035,-0.28,0.28) if airborne else -drive*0.018*intensity
+	trunk.rotation.x = lerpf(trunk.rotation.x,body_pitch,clampf(delta*12,0,1))
+	trunk.rotation.y = lerpf(trunk.rotation.y,drive*0.012*intensity,clampf(delta*9,0,1))
+	rider.rotation.x = -0.035-intensity*0.12+drive*0.035*intensity
+	# Rider counterbalances turns and absorbs each landing through the hips.
+	rider.rotation.z = lerpf(rider.rotation.z,turn*0.13+drive*0.018*intensity,clampf(delta*8.0,0,1))
+	rider.position.y = lerpf(rider.position.y,-0.8554+ suspension*0.018*intensity,clampf(delta*14.0,0,1))
 	if airborne:
 		rider.rotation.x=-0.22
+		rider.rotation.z=lerpf(rider.rotation.z,turn*0.10,clampf(delta*6.0,0,1))
 	if rider_anim:
 		var key:="gallop" if speed>4 else "idle"
 		if rider_clips.has(key):
