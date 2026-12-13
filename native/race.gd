@@ -1053,7 +1053,7 @@ func animate_spectators()->void:
 			spectator_head_mm.set_instance_transform(i,head_pose)
 	if spectator_arm_mm and spectator_arm_mm.instance_count>0:
 		for i in range(spectator_arm_base.size()):
-			var phase:=t*2.2+spectator_phase[i/2]
+			var phase:=t*2.2+spectator_phase[i >> 1]
 			var side_index:=i%2
 			var arm_pose:=spectator_arm_base[i]
 			var wave:=sin(phase*1.7+float(side_index)*PI)*0.42
