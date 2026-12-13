@@ -346,11 +346,29 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 				rider_anim.play(rider_clips[key],0.16)
 			rider_anim.speed_scale=clampf(speed/13.0,0.75,1.5) if key=="gallop" else 0.8
 			rider_anim.advance(delta)
+	# Small additive corrections keep the rider's gaze, elbows and hips alive
+	# without replacing the authored mounted animation clip.
+	if human_skeleton:
+		var beat:=sin(stride_phase)
+		additive_rider_bone("Spine",Vector3(beat*0.018,0,-turn*0.045),0.7)
+		additive_rider_bone("Chest",Vector3(beat*0.022,0,-turn*0.035),0.7)
+		additive_rider_bone("Head",Vector3(-beat*0.012,0,turn*0.025),0.7)
+		for side in ["L","R"]:
+			var sign_side:=1.0 if side=="L" else -1.0
+			additive_rider_bone("UpperArm_"+side,Vector3(beat*0.012,0,turn*0.018*sign_side),0.65)
+			additive_rider_bone("LowerArm_"+side,Vector3(0,beat*0.016,0),0.55)
 	if horse_skeleton and seat_bone>=0:
 		var shift:=trunk.to_local(horse_skeleton.to_global(horse_skeleton.get_bone_global_pose(seat_bone).origin))-seat_rest_world
 		mount.position=Vector3(0,seat_height+clampf(shift.y,-0.13,0.13),mount_z+clampf(shift.z,-0.10,0.10))
 	update_reins()
 	update_stirrups()
+
+func additive_rider_bone(bone_name:String,offset:Vector3,weight:float)->void:
+	var id:=human_skeleton.find_bone(bone_name)
+	if id<0:return
+	var current:=human_skeleton.get_bone_pose_rotation(id)
+	var additive:=Quaternion.from_euler(offset*weight)
+	human_skeleton.set_bone_pose_rotation(id,current*additive)
 
 func update_stirrups()->void:
 	if not human_skeleton or stirrups.size()!=2:return
