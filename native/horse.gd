@@ -6,6 +6,11 @@ var ankles: Array[Node3D] = []
 var tail: Node3D
 var trunk: Node3D
 var rider: Node3D
+var mount: Node3D
+var stirrups:Array[MeshInstance3D]=[]
+var stirrup_leathers:Array[MeshInstance3D]=[]
+var mount_z:=0.22
+var seat_rest_world:=Vector3.ZERO
 const HORSES = [
 	preload("res://assets/bay-horse.glb"),
 	preload("res://assets/race-horse.glb"),
@@ -90,6 +95,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	refine_horse_material(visual)
 	anim = find_animation(visual)
 	if anim:
+		anim.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		for an in anim.get_animation_list():
 			if an != "RESET":
 				anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR
@@ -100,20 +106,23 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		seat_bone=horse_skeleton.find_bone("Spine")
 		if seat_bone>=0:
 			seat_rest=horse_skeleton.get_bone_global_rest(seat_bone).origin
+			seat_rest_world=trunk.to_local(horse_skeleton.to_global(seat_rest))
 	seat_height=[1.53,1.55,1.43,1.57][variant]
 	if custom_horse:
-		seat_height=1.39
+		seat_height=1.42
 	if variant!=1 and not ResourceLoader.exists("res://assets/custom/saddle.glb"):
 		ball(trunk,Vector3(0,seat_height-0.09,0.12),Vector3(0.52,0.10,0.52),leather)
-	rider=joint(trunk,Vector3(0,seat_height,0.10))
+	mount=joint(trunk,Vector3(0,seat_height,mount_z))
+	rider=joint(mount,Vector3.ZERO)
 	var rider_scene:PackedScene=load("res://assets/custom/rider.glb") if ResourceLoader.exists("res://assets/custom/rider.glb") else HUMAN
 	human=rider_scene.instantiate()
 	rider.add_child(human)
 	human.rotation.y=PI
-	human.scale=Vector3.ONE*0.85
-	human.position=Vector3(0,-0.78,0)
+	human.scale=Vector3.ONE*0.90
+	human.position=Vector3(0,-0.819,0)
 	rider_anim=find_animation(human)
 	if rider_anim:
+		rider_anim.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 		for an in rider_anim.get_animation_list():
 			if "Gallop" in an:
 				rider_clips["gallop"]=an
@@ -127,13 +136,13 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	recolor_rider(human,shirt)
 	# Thin draped saddle textile with curving profile, gold border,
 	# straps and antiqued brass ornaments.
-	var saddle:=joint(trunk,Vector3(0,seat_height-0.17,0.16))
+	var saddle:=joint(mount,Vector3(0,-0.17,0))
 	if ResourceLoader.exists("res://assets/custom/saddle.glb"):
 		var saddle_scene:PackedScene=load("res://assets/custom/saddle.glb")
 		var handcraft:Node3D=saddle_scene.instantiate()
 		saddle.add_child(handcraft)
 		handcraft.rotation.y=-PI/2
-		handcraft.scale=Vector3(0.39,0.35,0.54)
+		handcraft.scale=Vector3(0.42,0.35,0.56)
 		handcraft.position=Vector3(0,-0.32,0.0)
 	else:
 		for side in [-1,1]:
@@ -179,11 +188,32 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		strip.material_override=reins_material
 		trunk.add_child(strip)
 		reins.append(strip)
+	# Real-scale steel stirrups and leather straps follow the mounted foot bones.
+	for side in [-1,1]:
+		var frame:=TorusMesh.new()
+		frame.inner_radius=0.057
+		frame.outer_radius=0.083
+		frame.rings=18
+		frame.ring_segments=10
+		var ring:=MeshInstance3D.new()
+		ring.mesh=frame
+		ring.material_override=mat(Color("#b5a796"),0.38)
+		trunk.add_child(ring)
+		ring.rotation.z=PI/2
+		ring.scale=Vector3(1.22,0.85,1.15)
+		stirrups.append(ring)
+		var strap:=MeshInstance3D.new()
+		var strap_mesh:=BoxMesh.new()
+		strap_mesh.size=Vector3(0.025,1.0,0.011)
+		strap.mesh=strap_mesh
+		strap.material_override=leather
+		trunk.add_child(strap)
+		stirrup_leathers.append(strap)
 	var bib := Label3D.new()
 	bib.text=str(number)
 	bib.font_size=52
 	bib.pixel_size=0.004
-	bib.position=Vector3(0,0.35,0.14)
+	bib.position=Vector3(0,0.31,0.18)
 	bib.modulate=Color.WHITE
 	rider.add_child(bib)
 
@@ -202,7 +232,7 @@ func update_reins()->void:
 		if hand<0:
 			continue
 		var a:=trunk.to_local(human_skeleton.to_global(human_skeleton.get_bone_global_pose(hand).origin))
-		var b:=trunk.to_local(muzzle)+ (Vector3(side*0.13,-0.22,0.16) if user_horse else Vector3(side*0.13,-0.06,-0.14))
+		var b:=trunk.to_local(muzzle)+ (Vector3(side*0.12,-0.16,-0.13) if user_horse else Vector3(side*0.13,-0.06,-0.14))
 		var middle:=(a+b)*0.5+Vector3(0,-0.07,0)
 		for j in range(2):
 			var start:=a if j==0 else middle
@@ -290,19 +320,51 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 		if anim.current_animation != clip:
 			anim.play(clip,0.16)
 		anim.speed_scale = 1.0 if speed<0.8 or airborne else clampf(speed/13.0,0.7,1.6)
+		anim.advance(delta)
+		stabilize_tail()
 	trunk.position.y = absf(sin(elapsed))*0.04*intensity
 	trunk.rotation.z = lerpf(trunk.rotation.z,-turn*0.18,delta*7.0)
 	trunk.rotation.x = lerpf(trunk.rotation.x,clampf(vertical_speed*0.035,-0.28,0.28) if airborne else sin(elapsed)*0.02*intensity,clampf(delta*12,0,1))
-	rider.rotation.x = -0.08-intensity*0.13+sin(elapsed)*0.04
+	rider.rotation.x = -0.03-intensity*0.11+sin(elapsed)*0.025
 	if airborne:
-		rider.rotation.x=-0.38
+		rider.rotation.x=-0.22
 	if rider_anim:
 		var key:="gallop" if speed>4 else "idle"
 		if rider_clips.has(key):
 			if rider_anim.current_animation!=rider_clips[key]:
 				rider_anim.play(rider_clips[key],0.16)
 			rider_anim.speed_scale=clampf(speed/13.0,0.75,1.5) if key=="gallop" else 0.8
+			rider_anim.advance(delta)
 	if horse_skeleton and seat_bone>=0:
-		var shift:=horse_skeleton.get_bone_global_pose(seat_bone).origin-seat_rest
-		rider.position.y=seat_height+clampf(shift.y,-0.15,0.15)
+		var shift:=trunk.to_local(horse_skeleton.to_global(horse_skeleton.get_bone_global_pose(seat_bone).origin))-seat_rest_world
+		mount.position=Vector3(0,seat_height+clampf(shift.y,-0.13,0.13),mount_z+clampf(shift.z,-0.10,0.10))
 	update_reins()
+	update_stirrups()
+
+func update_stirrups()->void:
+	if not human_skeleton or stirrups.size()!=2:return
+	for i in range(2):
+		var bone:=human_skeleton.find_bone("Foot_L" if i==0 else "Foot_R")
+		if bone<0:continue
+		var foot:=trunk.to_local(human_skeleton.to_global(human_skeleton.get_bone_global_pose(bone).origin))
+		var side:= -1.0 if foot.x<0 else 1.0
+		var pos:=foot+Vector3(side*0.015,-0.055,-0.035)
+		stirrups[i].position=pos
+		var from:=mount.position+Vector3(side*0.27,-0.12,0.02)
+		var to:=pos+Vector3(0,0.06,0)
+		var strap:=stirrup_leathers[i]
+		strap.position=(from+to)*0.5
+		strap.quaternion=Quaternion(Vector3.UP,(to-from).normalized())
+		strap.scale=Vector3(1,from.distance_to(to),1)
+
+func stabilize_tail()->void:
+	if not horse_skeleton or not user_horse:return
+	# Prevent extreme tail flick from pulling the merged rump skin.
+	for i in range(1,6):
+		var id:=horse_skeleton.find_bone("Tail%d"%i)
+		if id<0:continue
+		var rest:=horse_skeleton.get_bone_rest(id).basis.get_rotation_quaternion()
+		var current:=horse_skeleton.get_bone_pose_rotation(id)
+		var angle:=rest.angle_to(current)
+		if angle>0.22:
+			horse_skeleton.set_bone_pose_rotation(id,rest.slerp(current,0.22/angle))

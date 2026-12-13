@@ -1,5 +1,6 @@
 extends Node3D
 const Horse = preload("res://horse.gd")
+const Scale=preload("res://model_scale.gd")
 const DerbyHUD=preload("res://derby_hud.gd")
 const RIDER_NAMES=["ТҮМЭН · ХӨХ","САРУУЛ · УЛААН","БААТАР · НОГООН","АЛТАН · ШАРГАЛ"]
 const RIDER_COLORS=[Color("#124990"),Color("#a62229"),Color("#165f36"),Color("#b77321")]
@@ -199,6 +200,30 @@ func _ready() -> void:
 	build_ui()
 	build_course()
 	place_camera(0.0, true)
+	if "--scale-test" in OS.get_cmdline_user_args():
+		var checked:=0
+		for n in course.find_children("*","Node3D",true,false):
+			if n.has_meta("size_m"):
+				var b:=Scale.bounds(n)
+				var expected:Vector3=n.get_meta("size_m")
+				assert((b.size*n.scale-expected).length()<0.02)
+				assert(n.scale.x>0 and n.scale.y>0 and n.scale.z>0)
+				checked+=1
+		start()
+		countdown=0
+		for i in range(140):race_step(0.016)
+		for h in [player]+rivals:
+			h.anim.advance(0.05)
+			h.rider_anim.advance(0.05)
+			h.animate(0.016,8.0,false,0.0)
+			var sk:Skeleton3D=h.human_skeleton
+			var hip:Vector3=h.trunk.to_local(sk.to_global(sk.get_bone_global_pose(sk.find_bone("Hips")).origin))
+			assert(hip.distance_to(h.mount.position)<0.13)
+			for name in ["Foot_L","Foot_R"]:
+				var foot:Vector3=h.trunk.to_local(sk.to_global(sk.get_bone_global_pose(sk.find_bone(name)).origin))
+				assert(absf(foot.x)>0.22 and foot.y>0.5 and foot.y<1.25)
+		print("SCALE TEST: ",checked," calibrated props, ",rivals.size()+1," mounted riders")
+		get_tree().quit(0 if checked>50 else 5)
 	if "--ui-test" in OS.get_cmdline_user_args():
 		assert(home.visible and not panel.visible)
 		assert(home_bg.texture!=null)
@@ -371,7 +396,7 @@ func build_course() -> void:
 				if absf(float(lane)-safe_x)>2.25:
 					var p:=Vector3(curve(d)+lane,height(d)+0.48,-d)
 					var n:=real_rock(p-Vector3(0,0.48,0),Vector3(2.3,1.35,1.9))
-					n.rotation=Vector3(0.25,rng.randf_range(0,TAU),0.14)
+					n.rotation.y=rng.randf_range(0,TAU)
 					obstacles.append({"d":float(d),"x":float(lane),"kind":"rock","node":n,"used":false,"width":1.45})
 		elif section==2 or section==5:
 			var p:=Vector3(curve(d),height(d)+0.26,-d)
@@ -395,8 +420,7 @@ func build_course() -> void:
 			if shagai:
 				coin=shagai.instantiate()
 				course.add_child(coin)
-				coin.position=Vector3(curve(td)+tx,height(td)+0.65,-td)
-				coin.scale=Vector3.ONE*0.22
+				Scale.fit(coin,Vector3(curve(td)+tx,height(td)+0.38,-td),Vector3(0.12,0.18,0.24))
 			else:
 				var token:=TorusMesh.new()
 				token.inner_radius=0.13
@@ -415,9 +439,7 @@ func build_course() -> void:
 				continue
 			var ridge:Node3D=ridge_scene.instantiate()
 			course.add_child(ridge)
-			ridge.position=Vector3(side*160,height(d)-18,-d)
-			ridge.scale=Vector3(120,100,105)
-			ridge.rotation=Vector3(PI/2,rng.randf_range(-0.3,0.3),0)
+			Scale.fit(ridge,Vector3(side*190,height(d)+land_height(side*190,float(d))-9,-d),Vector3(170,62 if track==2 else 46,185),rng.randf_range(-0.3,0.3))
 			set_model_range(ridge,720.0)
 
 	player=Horse.new()
@@ -523,7 +545,7 @@ func build_meadow()->void:
 		for i in range(mm.instance_count):
 			var d:=float(start_d)+rng.randf_range(0,40)
 			var x:=rng.randf_range(8.5,34.0)*(-1 if i%2==0 else 1)
-			var k:=rng.randf_range(0.55,1.7)
+			var k:=rng.randf_range(0.40,1.15)
 			var y:=height(d)+land_height(x,d)+0.02
 			var p:=Vector3(curve(d)+x,y,-d)
 			mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*k),p-Vector3(0,0,-float(start_d))))
@@ -541,10 +563,8 @@ func build_meadow()->void:
 func build_tree(p:Vector3,_pine:Material,_bark:Material)->void:
 	var n:=PINE_MODEL.instantiate() as Node3D
 	course.add_child(n)
-	var k:=rng.randf_range(2.3,4.5)
-	n.scale=Vector3.ONE*k
-	n.position=p+Vector3(0,0.948*k,0)
-	n.rotation.y=rng.randf_range(0,TAU)
+	var tall:=rng.randf_range(4.5,7.5)
+	Scale.fit(n,p,Vector3(tall*0.57,tall,tall*0.57),rng.randf_range(0,TAU))
 	set_model_range(n,190.0)
 
 func set_model_range(n:Node,limit:float)->void:
@@ -557,8 +577,7 @@ func set_model_range(n:Node,limit:float)->void:
 func real_rock(p:Vector3,size:Vector3)->Node3D:
 	var n:=ROCK_MODEL.instantiate() as Node3D
 	course.add_child(n)
-	n.position=p
-	n.scale=Vector3(size.x/0.169,size.y/0.144,size.z/0.32)
+	Scale.fit(n,p,size)
 	set_model_range(n,135.0)
 	return n
 
@@ -571,8 +590,7 @@ func real_log(p:Vector3,broken:bool=false)->Node3D:
 		for i in range(3):
 			var piece:Node3D=prefab.instantiate()
 			group.add_child(piece)
-			piece.position=Vector3(-4.8+i*4.8,0,0)
-			piece.scale=Vector3(2.52,0.81 if broken else 1.36,1.3)
+			Scale.fit(piece,Vector3(-4.8+i*4.8,0,0),Vector3(4.8,0.65,0.71))
 			set_model_range(piece,145.0)
 		return group
 	var holder:=Node3D.new()
@@ -581,8 +599,7 @@ func real_log(p:Vector3,broken:bool=false)->Node3D:
 	for i in range(4):
 		var n:=LOG_MODEL.instantiate() as Node3D
 		holder.add_child(n)
-		n.position=Vector3(-5.35+i*3.55,0.34,0.0)
-		n.scale=Vector3(1.91,0.8,1.0)
+		Scale.fit(n,Vector3(-5.35+i*3.55,0,0),Vector3(3.55,0.65,0.75))
 		set_model_range(n,150.0)
 	return holder
 
@@ -591,10 +608,8 @@ func build_ger(p:Vector3,_felt:Material,_roof:Material,_bark:Material)->void:
 	var prefab:PackedScene=load("res://assets/custom/ger.glb") if custom else GER_MODEL
 	var n:=prefab.instantiate() as Node3D
 	course.add_child(n)
-	var k:=rng.randf_range(2.5,3.5)
-	n.scale=Vector3.ONE*k
-	n.position=p if custom else p+Vector3(0,0.55*k,0)
-	n.rotation.y=rng.randf_range(-0.6,0.6)
+	var diameter:=rng.randf_range(5.2,6.2)
+	Scale.fit(n,p,Vector3(diameter,diameter*0.48,diameter),rng.randf_range(-0.6,0.6))
 	set_model_range(n,220.0)
 
 
@@ -619,13 +634,12 @@ func build_gate(d:float,_felt:Material,_roof:Material,_bark:Material,finish:bool
 		var prefab:PackedScene=load("res://assets/custom/gate.glb")
 		var gate:=prefab.instantiate() as Node3D
 		course.add_child(gate)
-		gate.position=Vector3(x,y,-d)
-		gate.scale=Vector3((19.0+track*1.2)/1.9,(7.0+track*0.65)/1.705,5.0)
+		Scale.fit(gate,Vector3(x,y,-d),Vector3(19.0+track*1.2,6.5+track*0.55,2.1))
 		var label:=Label3D.new()
 		label.text="БАРИА" if finish else "ГАРАА"
 		label.font_size=90
 		label.pixel_size=0.008
-		label.position=Vector3(x,y+5.8+track*0.53,-d+0.95)
+		label.position=Vector3(x,y+5.45+track*0.45,-d+1.12)
 		label.modulate=Color("#fff2a2")
 		course.add_child(label)
 		return
@@ -681,9 +695,7 @@ func build_festival(felt:Material,bark:Material)->void:
 			for side in [-1,1]:
 				var b:Node3D=banner.instantiate()
 				course.add_child(b)
-				b.position=Vector3(curve(d)+side*9.8,height(d),-d)
-				b.scale=Vector3.ONE*1.85
-				b.rotation.y=0.20*side
+				Scale.fit(b,Vector3(curve(d)+side*10.0,height(d),-d),Vector3(1.75,3.25,0.65),0.20*side)
 				set_model_range(b,220.0)
 	# Grandstands at start and finish, colored spectator silhouettes.
 	for z in [8.0,LENGTHS[track]-24.0]:
@@ -693,22 +705,19 @@ func build_festival(felt:Material,bark:Material)->void:
 			if stand_scene:
 				var stand:Node3D=stand_scene.instantiate()
 				course.add_child(stand)
-				stand.position=center+Vector3(side*4.0,0,0)
-				stand.rotation.y=-side*PI/2
-				stand.scale=Vector3((20.0+track*2.5)/1.9,7.0/0.853,8.5/0.8)
+				Scale.fit(stand,center+Vector3(side*5.0,0,0),Vector3(20.0+track*2.5,5.6+track*0.25,7.5),-side*PI/2)
 				set_model_range(stand,240.0)
 			else:
 				for tier in range(3):
 					box(course,center+Vector3(side*tier*1.4,0.35+tier*0.6,0),Vector3(1.65,0.7,16.0),blue if tier%2==0 else red)
 					for j in range(13):
-						var p:=center+Vector3(side*tier*1.4,0.9+tier*0.6,-7.0+j*1.1)
+						var p:=center+Vector3(side*tier*1.4,0.7+tier*0.6,-7.0+j*1.1)
 						var crowd_custom:=ResourceLoader.exists("res://assets/custom/crowd.glb")
 						var crowd_scene:PackedScene=load("res://assets/custom/crowd.glb") if crowd_custom else CROWD_MODEL
 						var attendee:=crowd_scene.instantiate() as Node3D
 						course.add_child(attendee)
-						attendee.scale=Vector3.ONE*rng.randf_range(0.71,0.87)
-						attendee.position=p+Vector3(0,-0.62,0) if crowd_custom else p+Vector3(0,0.27,0)
-						attendee.rotation.y=-side*PI/2+rng.randf_range(-0.23,0.23)
+						var tall:=rng.randf_range(1.55,1.78)
+						Scale.fit(attendee,p,Vector3(0.62,tall,0.42),-side*PI/2+rng.randf_range(-0.23,0.23))
 						set_model_range(attendee,60.0)
 
 				for zz in [-7.5,7.5]:

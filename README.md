@@ -81,3 +81,13 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - Preserves the V8 career, direct-IP multiplayer, 54 km/h maximum speed, gravity and existing AI obstacle mechanics.
 - Windows standalone executable: Khuleg-Cinematic-Gold-V9.exe. The included Godot 4.4.1 PE runtime is reused; the package was tested headlessly with Godot 4.7.2. Native Windows execution and actual GPU rendering remain to be verified.
 - Regression commands: --ui-test, --jump-test, --ai-test, --smoke-test.
+
+## ХҮЛЭГ — Cinematic Gold V10 / Meter-scale calibration
+
+- A common mesh-bounds-based meter calibration grounds and centers imported static props, with explicit target dimensions rather than arbitrary scale factors.
+- Horse body 0.90 uniform model multiplier; adult standing-equivalent rider height 1.62 m; shared saddle/pelvis anchor at about 1.42 m, corrected longitudinal seat placement and real-scale stirrups following both feet.
+- Explicit animation advance keeps horse spine, saddle, rider, reins and stirrups synchronized; restrained tail swing reduces merged-rump skin deformation.
+- Ger diameter 5.2–6.2 m and height 48% of diameter; pines 4.5–7.5 m; logs and fences 0.65 m high; banner 3.25 m high; gate and grandstand grow gradually by tournament. Mountain meshes remain upright and grounded in distant terrain.
+- The V9 supplied GLB assets are unchanged; V9 asset archive is compatible. Cinematic Gold menu and HUD retained.
+- New scale regression: `--scale-test` checks calibrated dimensions and pelvis/foot positions of all horses in the first race.
+- Windows PE is packaged from the established Godot 4.4.1 template; testing runs headlessly with 4.7.2. Windows native display and GPU performance are not verified here.
