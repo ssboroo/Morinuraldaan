@@ -1360,8 +1360,9 @@ func start_free_ride()->void:
 	place_camera(0.0,true)
 
 func place_camera(delta:float,instant:bool=false)->void:
+	var steering:=float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
 	var speed_factor:=clampf(speed/MAX_SPEED,0.0,1.0)
-	var p:=player.position+Vector3(-turn*0.72,2.45-air,4.9+speed_factor*0.35)
+	var p:=player.position+Vector3(-steering*0.72,2.45-air,4.9+speed_factor*0.35)
 	if state=="menu":
 		p=player.position+Vector3(-3.8,1.8,-3.4)
 	if instant:
@@ -1371,8 +1372,8 @@ func place_camera(delta:float,instant:bool=false)->void:
 	if state=="menu":
 		camera.look_at(player.position+Vector3(1.90,1.40,-1.75),Vector3.UP)
 	else:
-		camera.look_at(player.position+Vector3(turn*0.30,1.48-air,-9.8),Vector3.UP)
-		camera.rotation.z=lerpf(camera.rotation.z,-turn*0.018,clampf(delta*4.5,0,1))
+		camera.look_at(player.position+Vector3(steering*0.30,1.48-air,-9.8),Vector3.UP)
+		camera.rotation.z=lerpf(camera.rotation.z,-steering*0.018,clampf(delta*4.5,0,1))
 	camera.fov=lerpf(camera.fov,58.0 if state=="menu" else 61+speed*0.52,clampf(delta*3.2,0,1))
 	if instant and state=="menu":
 		camera.fov=58
