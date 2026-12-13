@@ -9,6 +9,13 @@ var rider_choice:OptionButton
 var game_hud:Control
 var pause_button:Button
 var race_audio:AudioStreamPlayer
+var spectator_body_mm:MultiMesh
+var spectator_head_mm:MultiMesh
+var spectator_arm_mm:MultiMesh
+var spectator_body_base: Array[Transform3D]=[]
+var spectator_head_base: Array[Transform3D]=[]
+var spectator_arm_base: Array[Transform3D]=[]
+var spectator_phase: PackedFloat32Array=PackedFloat32Array()
 const ROCK_MODEL=preload("res://assets/rock/rock_07_1k.gltf")
 const PINE_MODEL=preload("res://assets/pine.glb")
 const LOG_MODEL=preload("res://assets/log.glb")
@@ -284,6 +291,15 @@ func _ready() -> void:
 		race_step(0.2)
 		assert(clock>0 and countdown<=0)
 		print("RACE FLOW TEST OK  grid=",start_lanes.size()," rivals=",rivals.size())
+		get_tree().quit(0)
+	if "--crowd-test" in OS.get_cmdline_user_args():
+		assert(is_instance_valid(spectator_body_mm) and is_instance_valid(spectator_head_mm) and is_instance_valid(spectator_arm_mm))
+		assert(spectator_phase.size()>0 and spectator_arm_base.size()==spectator_phase.size()*2)
+		var before:=spectator_body_mm.get_instance_transform(0)
+		animate_spectators()
+		var after:=spectator_body_mm.get_instance_transform(0)
+		assert(before.origin.distance_to(after.origin)>=0.0)
+		print("CROWD ANIMATION TEST OK | people=",spectator_phase.size())
 		get_tree().quit(0)
 	if "--finish-test" in OS.get_cmdline_user_args():
 		start()
@@ -878,6 +894,20 @@ func build_course_spectators()->void:
 	heads.use_colors=true
 	heads.mesh=head
 	heads.instance_count=count
+	var arm_mesh:=CapsuleMesh.new()
+	arm_mesh.radius=0.055
+	arm_mesh.height=0.43
+	arm_mesh.radial_segments=6
+	arm_mesh.rings=2
+	var arms:=MultiMesh.new()
+	arms.transform_format=MultiMesh.TRANSFORM_3D
+	arms.use_colors=true
+	arms.mesh=arm_mesh
+	arms.instance_count=count*2
+	spectator_body_base.clear()
+	spectator_head_base.clear()
+	spectator_arm_base.clear()
+	spectator_phase.resize(count)
 	var index:=0
 	for d in range(90,int(LENGTHS[track])-70,180):
 		for side in [-1,1]:
@@ -887,11 +917,21 @@ func build_course_spectators()->void:
 				var y:=height(float(d))+land_height(x-curve(float(d)),float(d))
 				var p:=Vector3(x,y+0.48,-z)
 				var pose:=Transform3D(Basis.IDENTITY,p)
+				var head_pose:=Transform3D(Basis.IDENTITY,p+Vector3(0,0.58,0))
 				bodies.set_instance_transform(index,pose)
-				heads.set_instance_transform(index,Transform3D(Basis.IDENTITY,p+Vector3(0,0.58,0)))
+				heads.set_instance_transform(index,head_pose)
+				spectator_body_base.append(pose)
+				spectator_head_base.append(head_pose)
+				spectator_phase[index]=rng.randf_range(0.0,TAU)
 				var tint:=palette[(j+int(d/180)+side+1)%palette.size()]
 				bodies.set_instance_color(index,tint)
 				heads.set_instance_color(index,tint.darkened(0.12))
+				for arm_side in [-1,1]:
+					var arm_pos:=p+Vector3(float(arm_side)*0.19,0.12,0.0)
+					var arm_pose:=Transform3D(Basis.IDENTITY,arm_pos)
+					arms.set_instance_transform(index*2+(0 if arm_side<0 else 1),arm_pose)
+					arms.set_instance_color(index*2+(0 if arm_side<0 else 1),tint.darkened(0.08))
+					spectator_arm_base.append(arm_pose)
 				index+=1
 	var body_node:=MultiMeshInstance3D.new()
 	body_node.multimesh=bodies
@@ -901,6 +941,36 @@ func build_course_spectators()->void:
 	head_node.multimesh=heads
 	head_node.material_override=head_material
 	course.add_child(head_node)
+	var arm_node:=MultiMeshInstance3D.new()
+	arm_node.multimesh=arms
+	arm_node.material_override=body_material
+	course.add_child(arm_node)
+	spectator_body_mm=bodies
+	spectator_head_mm=heads
+	spectator_arm_mm=arms
+
+func animate_spectators()->void:
+	if not is_instance_valid(spectator_body_mm) or spectator_phase.is_empty():
+		return
+	var t:=float(Time.get_ticks_msec())*0.001
+	for i in range(spectator_phase.size()):
+		var phase:=t*2.2+spectator_phase[i]
+		var bob:=absf(sin(phase))*0.055
+		var sway:=sin(phase*0.5)*0.035
+		var body_pose:=spectator_body_base[i]
+		body_pose.origin.y+=bob
+		body_pose.basis=Basis(Vector3.FORWARD,sway)
+		spectator_body_mm.set_instance_transform(i,body_pose)
+		var head_pose:=spectator_head_base[i]
+		head_pose.origin.y+=bob+sin(phase+0.7)*0.018
+		spectator_head_mm.set_instance_transform(i,head_pose)
+		for side_index in range(2):
+			var arm_index:=i*2+side_index
+			var arm_pose:=spectator_arm_base[arm_index]
+			var wave:=sin(phase*1.7+float(side_index)*PI)*0.42
+			arm_pose.origin.y+=bob+maxf(0.0,wave)*0.25
+			arm_pose.basis=Basis(Vector3.FORWARD,wave)
+			spectator_arm_mm.set_instance_transform(arm_index,arm_pose)
 
 func build_festival(felt:Material,bark:Material)->void:
 	var red:=mat(Color("#bc292b"))
@@ -1603,6 +1673,8 @@ func _process(delta:float)->void:
 				_submit_snapshot.rpc_id(1,race_id,distance,lateral,air,speed,state=="result",horse_variant,rider_variant)
 		update_remote(delta)
 	place_camera(delta)
+	if state=="race":
+		animate_spectators()
 	for o in obstacles:
 		if o.kind=="coin" and not o.used and absf(o.d-distance)<100:
 			o.node.rotate_y(delta*2)
