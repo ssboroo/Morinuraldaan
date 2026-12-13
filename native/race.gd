@@ -336,6 +336,13 @@ func _ready() -> void:
 		assert(clock>0 and countdown<=0)
 		print("RACE FLOW TEST OK  grid=",start_lanes.size()," rivals=",rivals.size())
 		get_tree().quit(0)
+	if "--audio-test" in OS.get_cmdline_user_args():
+		assert(race_audio!=null and race_audio.stream is AudioStreamWAV,"Procedural fallback audio missing")
+		var has_hoof:=is_instance_valid(hoof_recording) and hoof_recording.stream!=null
+		var has_crowd:=is_instance_valid(crowd_recording) and crowd_recording.stream!=null
+		var has_finish:=is_instance_valid(finish_recording) and finish_recording.stream!=null
+		print("AUDIO ROUTING TEST OK | recorded_hoof=",has_hoof," recorded_crowd=",has_crowd," recorded_finish=",has_finish," | fallback=true")
+		get_tree().quit(0)
 	if "--rig-test" in OS.get_cmdline_user_args():
 		var all_horses:Array[Node3D]=[player]
 		all_horses.append_array(rivals)
