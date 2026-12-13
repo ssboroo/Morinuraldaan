@@ -11,3 +11,12 @@
 - Процедур дүрслэл бүхий хөнгөн перспектив 3D төрлийн Canvas график, локал шилдэг хугацаа
 
 Энэ нь анхны тоглож болох хувилбар. Бүх дүрслэл, зам, код нь оригинал бөгөөд өөр тоглоомын файлыг ашиглаагүй.
+
+## Native 3D Edition (Windows)
+Godot 4.4.1 төсөл `native/` хавтаст бий. Бүрэн 3D camera, гэрэл сүүдэр, процедурын анатомитой морь, хөдөлгөөнт үе мөч, унаач, тоос, 3 орчин, 5 өрсөлдөгчтэй. Бүх mesh болон material нь кодоор үүсдэг; гадны asset, сетвер шаардахгүй.
+
+- [Windows build / Actions](https://github.com/ssboroo/Morinuraldaan/actions/workflows/windows.yml): хамгийн сүүлийн амжилттай build-ийн Artifacts хэсгээс Khuleg-Windows-x64 татна.
+- Windows x64 portable executable; задлан Khuleg.exe ажиллуулна.
+- Godot 4.4.1 редактороор `native/project.godot` нээж хөгжүүлнэ.
+- Headless smoke test: `godot --headless --path native -- --smoke-test`.
+- Загвар нь процедурын stylized 3D; сканнердсан фотободит морь биш.

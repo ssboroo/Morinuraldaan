@@ -1,0 +1,36 @@
+name: Windows portable game
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'native/**'
+      - '.github/workflows/windows.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and export template
+        run: |
+          G=4.4.1-stable
+          BASE=https://github.com/godotengine/godot-builds/releases/download/$G
+          curl -fL --retry 3 "$BASE/Godot_v${G}_linux.x86_64.zip" -o editor.zip
+          unzip editor.zip
+          chmod +x Godot_v${G}_linux.x86_64
+          curl -fL --retry 3 "$BASE/Godot_v${G}_export_templates.tpz" -o templates.tpz
+          mkdir -p ~/.local/share/godot/export_templates/4.4.1.stable
+          unzip -j templates.tpz templates/windows_release_x86_64.exe -d ~/.local/share/godot/export_templates/4.4.1.stable
+      - name: Test and export
+        run: |
+          mkdir -p dist
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --editor --import --quit
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --smoke-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --export-release "Windows Desktop" ../dist/Khuleg.exe
+          file dist/Khuleg.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Khuleg-Windows-x64
+          path: dist/Khuleg.exe
+          if-no-files-found: error
