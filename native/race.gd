@@ -188,6 +188,18 @@ func _ready() -> void:
 			peak=maxf(peak,air)
 		print("JUMP TEST peak=",peak," clear=",jumps_cleared," distance=",distance)
 		get_tree().quit(0 if peak>1.8 and jumps_cleared>0 else 3)
+	if "--ai-test" in OS.get_cmdline_user_args():
+		start()
+		countdown=0
+		for i in range(1600):
+			race_step(0.025)
+		var hits:=0
+		var clears:=0
+		for h in rivals:
+			hits+=int(h.get_meta("ai_hits",0))
+			clears+=int(h.get_meta("ai_jumps",0))
+		print("AI TEST collisions=",hits," jumps=",clears)
+		get_tree().quit(0 if hits>0 and clears>0 else 4)
 	if "--net-host-test" in OS.get_cmdline_user_args():
 		network_test=true
 		host_online()
@@ -329,7 +341,7 @@ func build_course() -> void:
 
 	player=Horse.new()
 	course.add_child(player)
-	player.build(Color("#9c6037"),RIDER_COLORS[rider_variant],7,horse_variant)
+	player.build(Color("#9c6037"),RIDER_COLORS[rider_variant],8,horse_variant)
 	for i in range(0 if online else 7):
 		var h:=Horse.new()
 		course.add_child(h)
@@ -338,7 +350,15 @@ func build_course() -> void:
 		h.set_meta("d",float(i/4)*2.8)
 		h.set_meta("current_v",0.0)
 		h.set_meta("x",float(i%4-2)*2.65)
-		h.set_meta("v",24.0+i*0.7)
+		h.set_meta("v",24.0+i*0.55)
+		h.set_meta("ai_skill",0.72+0.04*i)
+		h.set_meta("ai_air",0.0)
+		h.set_meta("ai_vert",0.0)
+		h.set_meta("ai_energy",100.0)
+		h.set_meta("ai_penalty",0.0)
+		h.set_meta("ai_hits",0)
+		h.set_meta("ai_jumps",0)
+		h.set_meta("ai_passed",{})
 		rivals.append(h)
 	var particle:=GPUParticles3D.new()
 	particle.amount=50
@@ -474,11 +494,13 @@ func real_log(p:Vector3)->Node3D:
 	return holder
 
 func build_ger(p:Vector3,_felt:Material,_roof:Material,_bark:Material)->void:
-	var n:=GER_MODEL.instantiate() as Node3D
+	var custom:=ResourceLoader.exists("res://assets/custom/ger.glb")
+	var prefab:PackedScene=load("res://assets/custom/ger.glb") if custom else GER_MODEL
+	var n:=prefab.instantiate() as Node3D
 	course.add_child(n)
 	var k:=rng.randf_range(2.5,3.5)
 	n.scale=Vector3.ONE*k
-	n.position=p+Vector3(0,0.55*k,0)
+	n.position=p if custom else p+Vector3(0,0.55*k,0)
 	n.rotation.y=rng.randf_range(-0.6,0.6)
 	set_model_range(n,220.0)
 
@@ -500,6 +522,20 @@ func flag(parent:Node3D,p:Vector3,c:Color,height_m:=3.6)->void:
 func build_gate(d:float,_felt:Material,_roof:Material,_bark:Material,finish:bool=true)->void:
 	var x:=curve(d)
 	var y:=height(d)
+	if ResourceLoader.exists("res://assets/custom/gate.glb"):
+		var prefab:PackedScene=load("res://assets/custom/gate.glb")
+		var gate:=prefab.instantiate() as Node3D
+		course.add_child(gate)
+		gate.position=Vector3(x,y,-d)
+		gate.scale=Vector3(10.7,4.2,4.2)
+		var label:=Label3D.new()
+		label.text="БАРИА" if finish else "ГАРАА"
+		label.font_size=90
+		label.pixel_size=0.008
+		label.position=Vector3(x,y+5.8,-d+0.85)
+		label.modulate=Color("#fff2a2")
+		course.add_child(label)
+		return
 	var blue:=mat(Color("#154d96"),0.48)
 	var gold:=mat(Color("#e5b24b"),0.40)
 	var red:=mat(Color("#b5292a"),0.62)
@@ -553,10 +589,12 @@ func build_festival(felt:Material,bark:Material)->void:
 				box(course,center+Vector3(side*tier*1.4,0.35+tier*0.6,0),Vector3(1.65,0.7,16.0),blue if tier%2==0 else red)
 				for j in range(13):
 					var p:=center+Vector3(side*tier*1.4,0.9+tier*0.6,-7.0+j*1.1)
-					var attendee:=CROWD_MODEL.instantiate() as Node3D
+					var crowd_custom:=ResourceLoader.exists("res://assets/custom/crowd.glb")
+					var crowd_scene:PackedScene=load("res://assets/custom/crowd.glb") if crowd_custom else CROWD_MODEL
+					var attendee:=crowd_scene.instantiate() as Node3D
 					course.add_child(attendee)
 					attendee.scale=Vector3.ONE*rng.randf_range(0.71,0.87)
-					attendee.position=p+Vector3(0,0.27,0)
+					attendee.position=p+Vector3(0,-0.62,0) if crowd_custom else p+Vector3(0,0.27,0)
 					attendee.rotation.y=-side*PI/2+rng.randf_range(-0.23,0.23)
 					set_model_range(attendee,60.0)
 
@@ -762,7 +800,7 @@ func build_ui()->void:
 	net_status.modulate=Color("#e9bb79")
 	col.add_child(net_status)
 	var credits:=Label.new()
-	credits.text="Horse & rider: vinish.dev CC BY 4.0  •  Poly Haven / Mint CC0"
+	credits.text="ХҮЛЭГ  •  CUSTOM 3D ASSETS  •  RAINY STUDIO" if ResourceLoader.exists("res://assets/custom/horse.glb") else "Horse & rider: vinish.dev CC BY 4.0  •  Poly Haven / Mint CC0"
 	credits.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	credits.add_theme_font_size_override("font_size",12)
 	col.add_child(credits)
@@ -855,9 +893,9 @@ func position_horses(delta:float,turn:float)->void:
 		h.visible=state!="menu"
 		var d:float=h.get_meta("d")
 		var x:float=h.get_meta("x")
-		h.position=Vector3(curve(d)+x,height(d)+0.12,-d)
+		h.position=Vector3(curve(d)+x,height(d)+0.12+float(h.get_meta("ai_air",0.0)),-d)
 		h.rotation.y=-atan2(curve(d+2)-curve(d),2.0)
-		h.animate(delta,float(h.get_meta("current_v",0.0)) if state=="race" else 0.0,false,0.0)
+		h.animate(delta,float(h.get_meta("current_v",0.0)) if state=="race" else 0.0,float(h.get_meta("ai_air",0.0))>0.01,float(h.get_meta("ai_turn",0.0)),float(h.get_meta("ai_vert",0.0)))
 
 func _input(event:InputEvent)->void:
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -902,6 +940,98 @@ func _process(delta:float)->void:
 		if o.kind=="coin" and not o.used and absf(o.d-distance)<100:
 			o.node.rotate_y(delta*2)
 
+# Each AI horse sees the same hazards and has independent collision, energy,
+# jump and avoidance state. Player pickup visibility does not remove AI hazards.
+func rival_step(h:Node3D,dt:float)->void:
+	var d:float=h.get_meta("d")
+	var x:float=h.get_meta("x")
+	var v:float=h.get_meta("current_v",0.0)
+	var skill:float=h.get_meta("ai_skill",0.8)
+	var e:float=h.get_meta("ai_energy",100.0)
+	var y:float=h.get_meta("ai_air",0.0)
+	var vy:float=h.get_meta("ai_vert",0.0)
+	var stun:float=maxf(0.0,float(h.get_meta("ai_penalty",0.0))-dt)
+	var passed:Dictionary=h.get_meta("ai_passed",{})
+	var near:float=INF
+	var group:Array=[]
+	var target_x:=x
+	var jump_now:=false
+	# Look ahead to next entire obstacle row, ignoring player-collected state.
+	for o in obstacles:
+		if o.kind in ["coin","boost"] or o.d<d-0.5 or o.d-d>maxf(24.0,v*1.5):
+			continue
+		if o.d<near-0.5:
+			near=o.d
+			group=[o]
+		elif absf(o.d-near)<0.5:
+			group.append(o)
+	if not group.is_empty():
+		var best:=INF
+		for candidate in [-5.5,-4.0,-2.5,-1.0,0.0,1.0,2.5,4.0,5.5]:
+			var cost:float=absf(float(candidate)-x)*0.25
+			for o in group:
+				var ox:float=o.x
+				if o.kind=="moving":
+					ox=sin((clock+maxf(0.0,(near-d)/maxf(v,8.0)))*1.9+o.d)*5.15
+				if absf(float(candidate)-ox)<float(o.get("width",0.95))+0.24:
+					cost+=12.0
+			if cost<best:
+				best=cost
+				target_x=float(candidate)
+		# Jump across full-width hazards, or when a safe lane is unreachable.
+		var travel:float=(near-d)/maxf(v,8.0)
+		var need_jump:=best>=10.0 or absf(target_x-x)>maxf(0.0,travel)*7.2+0.6
+		if need_jump and travel>0.15 and travel<0.62 and y<=0.01 and stun<=0.0:
+			var mistake:=sin(near*0.073+float(h.get_meta("v"))*1.57)>skill
+			jump_now=not mistake
+	var turn:=clampf((target_x-x)*1.25,-1.0,1.0)
+	# Slight AI lane changes and reaction differences; same speed penalty as player.
+	if group.is_empty():
+		turn=sin(clock*0.8+float(h.get_meta("v")))*0.10
+	var target:float=float(h.get_meta("v"))+sin(clock*0.65+x)*0.7
+	if stun>0:
+		target=minf(target,10.0)
+	v=lerpf(v,target,dt*1.6)
+	x=clampf(x+turn*dt*(5.2+v*0.12),-7.0,7.0)
+	e=clampf(e+dt*4.0,0,100)
+	var prev_y:=y
+	if jump_now:
+		e=maxf(0.0,e-3.0)
+		vy=8.85
+		y=0.01
+	if y>0.0:
+		vy-=15.8*dt
+		y=maxf(0.0,y+vy*dt)
+		if y<=0.0:
+			vy=0
+	var old:=d
+	d+=v*dt
+	var hit_this_row:=false
+	for i in range(obstacles.size()):
+		var o:Dictionary=obstacles[i]
+		if passed.has(i) or o.kind in ["coin","boost"] or o.d<old-0.8 or o.d>d+0.8 or absf(o.x-x)>float(o.get("width",0.95)):
+			continue
+		passed[i]=true
+		var required:=0.45 if o.kind=="water" else (0.65 if o.kind=="log" else 1.30)
+		if maxf(prev_y,y)<required:
+			if not hit_this_row:
+				v*=0.27
+				e=maxf(0.0,e-15.0)
+				stun=1.8
+				h.set_meta("ai_hits",int(h.get_meta("ai_hits",0))+1)
+				hit_this_row=true
+		else:
+			h.set_meta("ai_jumps",int(h.get_meta("ai_jumps",0))+1)
+	h.set_meta("d",d)
+	h.set_meta("x",x)
+	h.set_meta("current_v",v)
+	h.set_meta("ai_air",y)
+	h.set_meta("ai_vert",vy)
+	h.set_meta("ai_penalty",stun)
+	h.set_meta("ai_energy",e)
+	h.set_meta("ai_turn",turn)
+	h.set_meta("ai_passed",passed)
+
 func race_step(delta:float)->void:
 	if countdown>0:
 		countdown-=delta
@@ -945,7 +1075,7 @@ func race_step(delta:float)->void:
 	var old:=distance
 	distance+=speed*delta
 	for o in obstacles:
-		if o.kind=="moving" and not o.used:
+		if o.kind=="moving":
 			o.x=sin(clock*1.9+o.d)*5.15
 			o.node.position.x=curve(o.d)+o.x
 		if o.used or o.d<old-0.8 or o.d>distance+0.8 or absf(o.x-lateral)>float(o.get("width",0.95)):
@@ -972,14 +1102,8 @@ func race_step(delta:float)->void:
 		toast_time=1.0
 	var rank:=1
 	for h in rivals:
-		var d:float=h.get_meta("d")
-		var x:float=h.get_meta("x")
-		var opponent_v:=lerpf(float(h.get_meta("current_v",0.0)),float(h.get_meta("v"))+sin(clock*0.7+x)*1.6,delta*1.4)
-		h.set_meta("current_v",opponent_v)
-		d+=delta*opponent_v
-		h.set_meta("d",d)
-		h.set_meta("x",clampf(x+sin(clock*0.65+x)*delta*0.50,-5.8,5.8))
-		if d>distance:
+		rival_step(h,delta)
+		if float(h.get_meta("d"))>distance:
 			rank+=1
 	if online:
 		for id in remote_snapshots:

@@ -1,0 +1,155 @@
+"""Create a skinned mounted rider from the CC0 Mongolian Man in Deel model.
+Run: blender -b -t 4 -P rig_mongol.py -- assets/mongol-man.glb assets/mongol-rider-rig.glb
+"""
+import bpy, sys, math
+from mathutils import Vector, Matrix, Quaternion
+from pathlib import Path
+args=sys.argv[sys.argv.index("--")+1:]
+source,target=[str(Path(a).resolve()) for a in args]
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=source)
+mesh=next(o for o in bpy.context.scene.objects if o.type=="MESH")
+# Normalize standing body to 1.80 m with glTF forward +Z (Blender -Y).
+world=[mesh.matrix_world@v.co for v in mesh.data.vertices]
+low=min(v.z for v in world);high=max(v.z for v in world)
+factor=1.80/(high-low)
+for v,p in zip(mesh.data.vertices,world):
+    v.co=Vector((p.x*factor,p.y*factor,(p.z-low)*factor))
+mesh.matrix_world=Matrix.Identity(4)
+# Create anatomical skeleton, with explicit named joint hierarchy.
+armature=bpy.data.armatures.new("MongolRiderSkeleton")
+rig=bpy.data.objects.new("MongolRider",armature)
+bpy.context.collection.objects.link(rig)
+bpy.context.view_layer.objects.active=rig
+rig.select_set(True);mesh.select_set(False)
+bpy.ops.object.mode_set(mode="EDIT")
+def bone(name,head,tail,parent=None):
+    b=armature.edit_bones.new(name);b.head=head;b.tail=tail
+    if parent:b.parent=armature.edit_bones[parent]
+    return b
+bone("Hips",(0,0,0.91),(0,0,1.04))
+bone("Spine",(0,0,1.04),(0,0,1.26),"Hips")
+bone("Chest",(0,0,1.26),(0,0,1.47),"Spine")
+bone("Neck",(0,0,1.47),(0,-.015,1.55),"Chest")
+bone("Head",(0,-.015,1.55),(0,-.015,1.78),"Neck")
+for side,sign in [('L',1),('R',-1)]:
+    bone("UpperArm_"+side,(.195*sign,0,1.38),(.335*sign,0,1.12),"Chest")
+    bone("LowerArm_"+side,(.335*sign,0,1.12),(.407*sign,-.01,.94),"UpperArm_"+side)
+    bone("Hand_"+side,(.407*sign,-.01,.94),(.415*sign,-.01,.84),"LowerArm_"+side)
+    bone("UpperLeg_"+side,(.145*sign,0,.91),(.19*sign,0,.48),"Hips")
+    bone("LowerLeg_"+side,(.19*sign,0,.48),(.205*sign,.015,.12),"UpperLeg_"+side)
+    bone("Foot_"+side,(.205*sign,.015,.12),(.205*sign,-.105,.055),"LowerLeg_"+side)
+bpy.ops.object.mode_set(mode="OBJECT")
+groups={b.name:mesh.vertex_groups.new(name=b.name) for b in armature.bones}
+def mix(x,a,b):
+    return max(0,min(1,(x-a)/(b-a)))
+def segment_distance(p,a,b):
+    d=b-a
+    return (p-(a+d*max(0,min(1,(p-a).dot(d)/d.length_squared)))).length
+def nearest(p,names):
+    vals=[]
+    for name in names:
+        b=armature.bones[name]
+        d=segment_distance(p,b.head_local,b.tail_local)
+        vals.append((name,1/(d*d+.004)**2))
+    vals=sorted(vals,key=lambda x:x[1],reverse=True)[:3]
+    total=sum(v for _,v in vals)
+    return {n:v/total for n,v in vals}
+for vert in mesh.data.vertices:
+    x,y,z=vert.co
+    side='L' if x>=0 else 'R'
+    # Arms and cuffs remain separated from the long robe.
+    if .78<z<1.19:
+        arm_mask=mix(abs(x),.265,.300)
+    elif 1.19<=z<1.48:
+        arm_mask=mix(abs(x),.215,.29)*mix(1.48-z,0,.12)
+    else:arm_mask=0
+    body={}
+    if z>1.43:
+        body=nearest(vert.co,["Neck","Head","Chest"])
+    elif z>.94:
+        body=nearest(vert.co,["Hips","Spine","Chest","Neck"])
+    elif z>.31:
+        # Deel skirt drapes across the saddle using smooth bilateral weights.
+        hips=mix(z,.65,.94)*.85
+        l=mix(x,-.12,.12); leg=1-hips
+        body={"Hips":hips,"UpperLeg_L":leg*l,"UpperLeg_R":leg*(1-l)}
+        if z<.47:
+            shank=(1-mix(z,.31,.47))*.48
+            body["UpperLeg_"+side]*=(1-shank)
+            body["LowerLeg_"+side]=shank*leg*(l if side=='L' else 1-l)
+    else:
+        body=nearest(vert.co,["LowerLeg_"+side,"Foot_"+side])
+    weights={k:v*(1-arm_mask) for k,v in body.items()}
+    if arm_mask>0:
+        upper=mix(z,1.07,1.18)
+        hand=1-mix(z,.91,.99)
+        lower=max(0,1-upper-hand)
+        for k,v in [("UpperArm_"+side,upper),("LowerArm_"+side,lower),("Hand_"+side,hand)]:
+            weights[k]=weights.get(k,0)+v*arm_mask
+    weights=sorted(weights.items(),key=lambda x:x[1],reverse=True)[:4]
+    total=sum(v for _,v in weights)
+    for name,value in weights:
+        if value>0.00001:groups[name].add([vert.index],value/total,'REPLACE')
+mesh.parent=rig
+mod=mesh.modifiers.new("Mounted skin","ARMATURE");mod.object=rig
+# Set pose direction in armature coordinates; preserve each bone's rest length.
+def orient(name,direction):
+    bpy.context.view_layer.update()
+    pb=rig.pose.bones[name]
+    current=(pb.tail-pb.head).normalized()
+    q=current.rotation_difference(Vector(direction).normalized())
+    p=pb.head.copy()
+    pb.matrix=Matrix.Translation(p)@q.to_matrix().to_4x4()@Matrix.Translation(-p)@pb.matrix
+    bpy.context.view_layer.update()
+def seated(phase=0,active=False):
+    for pb in rig.pose.bones:
+        pb.rotation_mode='QUATERNION';pb.matrix_basis=Matrix.Identity(4)
+    bpy.context.view_layer.update()
+    a=math.sin(phase) if active else 0
+    orient("Spine",(0,-.14-.045*a,1))
+    orient("Chest",(0,-.23-.08*a,1))
+    orient("Neck",(0,.10,1))
+    orient("Head",(0,.14,1))
+    for side,sign in [('L',1),('R',-1)]:
+        orient("UpperLeg_"+side,(.61*sign,-.66,-.45))
+        orient("LowerLeg_"+side,(.22*sign,.25,-.95))
+        orient("Foot_"+side,(0,-.95,.08))
+        orient("UpperArm_"+side,(.19*sign,-.59,-.80))
+        orient("LowerArm_"+side,(-.14*sign,-.98,.16+.04*a))
+        orient("Hand_"+side,(0,-1,-.1))
+    bpy.context.view_layer.update()
+def action(name,active):
+    act=bpy.data.actions.new(name)
+    rig.animation_data_create();rig.animation_data.action=act
+    for frame in [1,8,15,22,30]:
+        bpy.context.scene.frame_set(frame)
+        seated(2*math.pi*(frame-1)/29,active)
+        for pb in rig.pose.bones:
+            pb.keyframe_insert(data_path="rotation_quaternion",frame=frame,group=pb.name)
+            pb.keyframe_insert(data_path="location",frame=frame,group=pb.name)
+    act.use_fake_user=True
+    return act
+idle=action("Mounted_Idle",False)
+gallop=action("Mounted_Gallop",True)
+# Export two NLA tracks so animation names survive Godot import.
+rig.animation_data.action=None
+for act in [idle,gallop]:
+    tr=rig.animation_data.nla_tracks.new();tr.name=act.name
+    strip=tr.strips.new(act.name,1,act);strip.name=act.name
+bpy.context.scene.render.fps=30
+bpy.context.scene.frame_set(1)
+bpy.ops.export_scene.gltf(filepath=target,export_format='GLB',export_animations=True,export_nla_strips=True,export_skins=True)
+print("RIG READY",target,len(mesh.data.vertices))
+# Low-detail spectator asset uses the same authentic costume and textures.
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=source)
+spectator=next(o for o in bpy.context.scene.objects if o.type=="MESH")
+bpy.context.view_layer.objects.active=spectator
+spectator.select_set(True)
+modifier=spectator.modifiers.new("CrowdLod","DECIMATE")
+modifier.ratio=0.14
+bpy.ops.object.modifier_apply(modifier=modifier.name)
+crowd_path=str(Path(target).with_name("crowd.glb"))
+bpy.ops.export_scene.gltf(filepath=crowd_path,export_format='GLB',export_animations=False)
+print("CROWD LOD READY",crowd_path)

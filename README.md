@@ -43,3 +43,21 @@ Godot 4.4.1 төсөл `native/` хавтаст бий. Бүрэн 3D camera, г
 New fully textured Mongolian rider from a CC0 source with original mounted rig and two animation tracks, realistic ger and spectator meshes, denser wind-animated meadow patches, 2K scanned gravel/grass textures, photographic mountain sky blending, textile saddle decoration, dynamic reins and cinematic grading. Existing races, controls and online mode remain.
 
 Build requirements: Blender (for deterministic rig/LOD generation) and Godot 4.4.1. Run `bash native/assets_setup.sh` before import. The Windows EXE includes all assets. Default renderer is Compatibility for broad GPU support; on a supported modern GPU, optional command-line `--rendering-method forward_plus` enables SSAO. The actual gameplay remains real-time 3D, not the photoreal concept poster.
+
+## V7 — Custom Hunyuan asset edition
+Uses the five user-provided models: horse, rider, saddle, Naadam gate, and ger.
+The horse inherits the existing quadruped rig and six animation clips via
+weight transfer, while the original rider gets a custom mounted rig.
+The AI now independently plans lanes, jumps, consumes stamina, and suffers
+collision penalties on the same obstacles as the player.
+
+The personalized graphics are optional local assets (not published as raw
+user model files in this public source repository). Extract the separately
+provided Khuleg-Custom-Assets.zip into the project root; it contains
+native/assets/custom/*.glb. The downloadable V7 Windows EXE embeds them.
+Without the asset pack, the source falls back to the previous licensed models.
+
+Build manually via Godot 4.4.1, after asset_setup.sh and extracting the custom
+pack. Regression: `godot --headless --path native -- --ai-test` checks that AI
+riders actually collide and jump. The custom_pipeline.py/custom_rider.py tools
+document the optimization and rigging stages.
