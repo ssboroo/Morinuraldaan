@@ -2,7 +2,7 @@ extends Node3D
 const Horse = preload("res://horse.gd")
 const DerbyHUD=preload("res://derby_hud.gd")
 const RIDER_NAMES=["ТҮМЭН · ХӨХ","САРУУЛ · УЛААН","БААТАР · НОГООН","АЛТАН · ШАРГАЛ"]
-const RIDER_COLORS=[Color("#075ac7"),Color("#b92129"),Color("#146f43"),Color("#ce7b1a")]
+const RIDER_COLORS=[Color("#124990"),Color("#a62229"),Color("#165f36"),Color("#b77321")]
 var rider_variant:=0
 var rider_choice:OptionButton
 var game_hud:Control
@@ -10,6 +10,8 @@ var pause_button:Button
 const ROCK_MODEL=preload("res://assets/rock/rock_07_1k.gltf")
 const PINE_MODEL=preload("res://assets/pine.glb")
 const LOG_MODEL=preload("res://assets/log.glb")
+const GER_MODEL=preload("res://assets/ger.glb")
+const CROWD_MODEL=preload("res://assets/mongol-crowd.glb")
 const HORSE_NAMES=["Хүрэн хурдан","Хээр","Араб саарал","Хар фриз"]
 const HORSE_STATS=["Хурд +++  |  Тэсвэр ++","Хурд ++  |  Тэсвэр +++","Хурд ++++  |  Тэсвэр +","Хурд ++  |  Үсрэлт +++"]
 var horse_variant:=0
@@ -111,15 +113,17 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	add_child(camera)
 	camera.fov=73
-	camera.far=750
+	camera.far=900
 	camera.current=true
 	var sun:=DirectionalLight3D.new()
 	add_child(sun)
-	sun.rotation_degrees=Vector3(-49,-32,0)
+	sun.rotation_degrees=Vector3(-41,-36,0)
 	sun.light_color=Color("#fff0cf")
-	sun.light_energy=0.90
+	sun.light_energy=0.83
+	sun.light_angular_distance=0.65
 	sun.shadow_enabled=true
-	sun.directional_shadow_max_distance=90
+	sun.directional_shadow_max_distance=115
+	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	var world:=WorldEnvironment.new()
 	add_child(world)
 	sky_env=Environment.new()
@@ -127,15 +131,22 @@ func _ready() -> void:
 	var sky:=Sky.new()
 	var sky_mat:=ShaderMaterial.new()
 	sky_mat.shader=preload("res://sky.gdshader")
+	sky_mat.set_shader_parameter("panorama",preload("res://assets/alps.hdr"))
 	sky.sky_material=sky_mat
 	sky_env.sky=sky
 	sky_env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	sky_env.ambient_light_color=Color("#d1e6f1")
-	sky_env.ambient_light_energy=0.40
+	sky_env.ambient_light_energy=0.33
+	sky_env.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	sky_env.tonemap_exposure=0.94
+	sky_env.tonemap_white=1.25
+	sky_env.ssao_enabled=RenderingServer.get_current_rendering_method()=="forward_plus"
+	sky_env.ssao_radius=1.35
+	sky_env.ssao_intensity=1.25
 	sky_env.fog_enabled=true
 	sky_env.fog_light_color=Color("#9db9d1")
 	sky_env.fog_sky_affect=0.0
-	sky_env.fog_density=0.0011
+	sky_env.fog_density=0.0018
 	world.environment=sky_env
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
@@ -148,6 +159,7 @@ func _ready() -> void:
 	if "--visual-run" in OS.get_cmdline_user_args():
 		start()
 		countdown=0
+		notice.text=""
 	if "--smoke-test" in OS.get_cmdline_user_args():
 		start()
 		countdown=0.0
@@ -210,38 +222,46 @@ func build_course() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rt:=SurfaceTool.new()
 	rt.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in range(-8,int(LENGTHS[track]/5)+45):
-		var a:=float(i)*5.0
-		var b:=a+5.0
+	for i in range(-10,int(LENGTHS[track]/3)+45):
+		var a:=float(i)*3.0
+		var b:=a+3.0
 		var h_a:=height(a)
 		var h_b:=height(b)
-		for j in range(-16,16):
-			var x:=float(j)*10
-			var x2:=x+10
+		for j in range(-28,28):
+			var x:=float(j)*5.0
+			var x2:=x+5.0
 			var v0:=Vector3(x,h_a+land_height(x-curve(a),a),-a)
 			var v1:=Vector3(x2,h_a+land_height(x2-curve(a),a),-a)
 			var v2:=Vector3(x,h_b+land_height(x-curve(b),b),-b)
 			var v3:=Vector3(x2,h_b+land_height(x2-curve(b),b),-b)
 			st.set_color(ground_colors[track].lightened(0.08*sin(a*0.06+j)))
 			for v in [v0,v2,v1,v1,v2,v3]:
+				st.set_uv(Vector2(v.x,v.z)/2.0)
 				st.add_vertex(v)
 		var c1:=curve(a)
 		var c2:=curve(b)
 		for v in [Vector3(c1-7.4,h_a+0.11,-a),Vector3(c2-7.4,h_b+0.11,-b),Vector3(c1+7.4,h_a+0.11,-a),Vector3(c1+7.4,h_a+0.11,-a),Vector3(c2-7.4,h_b+0.11,-b),Vector3(c2+7.4,h_b+0.11,-b)]:
+			rt.set_uv(Vector2(v.x,v.z)/2.0)
 			rt.add_vertex(v)
 	st.generate_normals()
 	rt.generate_normals()
+	st.generate_tangents()
+	rt.generate_tangents()
 	var terrain_mat:=ShaderMaterial.new()
 	terrain_mat.shader=preload("res://land.gdshader")
-	terrain_mat.set_shader_parameter("base_color",[Color("#81a65d"),Color("#e6b77b"),Color("#e0eaf1"),Color("#8bab62"),Color("#a9b5bd")][track])
-	terrain_mat.set_shader_parameter("ground_texture",preload("res://assets/grass.jpg"))
-	terrain_mat.set_shader_parameter("tile_size",3.7)
+	terrain_mat.set_shader_parameter("base_color",[Color("#bdce97"),Color("#e6b77b"),Color("#e0eaf1"),Color("#c5d4a0"),Color("#a9b5bd")][track])
+	terrain_mat.set_shader_parameter("ground_texture",preload("res://assets/meadow-grass.jpg") if track!=1 else preload("res://assets/grass.jpg"))
+	terrain_mat.set_shader_parameter("normal_texture",preload("res://assets/meadow-normal.jpg"))
+	terrain_mat.set_shader_parameter("use_normal",track!=1)
+	terrain_mat.set_shader_parameter("tile_size",2.9)
 	terrain_mat.set_shader_parameter("snow",0.82 if track==2 else 0.0)
 	var road_surface:=ShaderMaterial.new()
 	road_surface.shader=preload("res://land.gdshader")
 	road_surface.set_shader_parameter("base_color",[Color("#fff2d8"),Color("#f3d1a0"),Color("#f0f3f8"),Color("#fff2ce"),Color("#959ca2")][track])
-	road_surface.set_shader_parameter("ground_texture",preload("res://assets/dirt.jpg"))
-	road_surface.set_shader_parameter("normal_texture",preload("res://assets/dirt-normal.jpg"))
+	road_surface.set_shader_parameter("ground_texture",preload("res://assets/gravel-road.jpg"))
+	road_surface.set_shader_parameter("normal_texture",preload("res://assets/gravel-road-normal.jpg"))
+	road_surface.set_shader_parameter("road_mode",true)
+	road_surface.set_shader_parameter("tile_size",4.3)
 	road_surface.set_shader_parameter("use_normal",true)
 	road_surface.set_shader_parameter("grain",0.28)
 	mesh_node(course,st.commit(),Vector3.ZERO,terrain_mat)
@@ -262,50 +282,9 @@ func build_course() -> void:
 					build_ger(p,felt,roof,bark)
 				else:
 					real_rock(p,Vector3(2.1,1.4,1.6))
-	# Mountain ridge mesh with fractured silhouettes and terrain-based color.
-	var mountain:=SurfaceTool.new()
-	mountain.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1,1]:
-		for d in range(-100,int(LENGTHS[track])+300,14):
-			for band in range(6):
-				var x0:float=side*(55+band*22)
-				var x1:float=side*(55+(band+1)*22)
-				var a:=Vector3(x0,mountain_height(x0,d),-d)
-				var b:=Vector3(x1,mountain_height(x1,d),-d)
-				var c:=Vector3(x0,mountain_height(x0,d+14),-d-14)
-				var e:=Vector3(x1,mountain_height(x1,d+14),-d-14)
-				var col:=Color("#456b69").lerp(Color("#66819b"),clampf(a.y/60.0,0.0,0.85))
-				if track==1:
-					col=Color("#9c7c59").lerp(Color("#a49c95"),clampf(a.y/60.0,0.0,0.8))
-				if track==2 and a.y>37:
-					col=Color("#d6dfe1")
-				mountain.set_color(col)
-				var vs:Array=[a,c,b,b,c,e] if side>0 else [a,b,c,b,e,c]
-				for v in vs:
-					mountain.add_vertex(v)
-	mountain.generate_normals()
-	var mmaterial:=mat(Color.WHITE)
-	mmaterial.vertex_color_use_as_albedo=true
-	mmaterial.cull_mode=BaseMaterial3D.CULL_DISABLED
-	mesh_node(course,mountain.commit(),Vector3.ZERO,mmaterial)
-	# Thousands of tiny grass blades as a single GPU draw call.
-	var blade:=PrismMesh.new()
-	blade.size=Vector3(0.07,0.36,0.045)
-	var multi:=MultiMesh.new()
-	multi.transform_format=MultiMesh.TRANSFORM_3D
-	multi.mesh=blade
-	multi.instance_count=7800
-	for i in range(multi.instance_count):
-		var d:=rng.randf_range(-10,LENGTHS[track]+80)
-		var x:=rng.randf_range(8,37)*(-1 if i%2==0 else 1)
-		var y:=height(d)+land_height(x,d)+0.14
-		var scale_factor:=rng.randf_range(0.5,1.2)
-		multi.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*scale_factor),Vector3(curve(d)+x,y,-d)))
-	var mm:=MultiMeshInstance3D.new()
-	mm.multimesh=multi
-	mm.material_override=mat(ground_colors[track].darkened(0.10))
-	mm.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	course.add_child(mm)
+	# Textured rolling steppe in the foreground; photographic HDR sky contains
+	# naturally detailed mountain ridgelines rather than flat colored polygons.
+	build_meadow()
 	# Authored procedural challenge sections: narrow alternating openings, logs,
 	# water crossings, moving hazards and risky stamina pickups.
 	var water:=ShaderMaterial.new()
@@ -400,14 +379,63 @@ func build_course() -> void:
 	position_horses(0.0,0.0)
 
 func land_height(x:float,d:float)->float:
-	var edge:=maxf(0,absf(x)-8)
-	return edge*0.031*(1.2+sin(d*0.025+x*0.1))+clampf(edge/12,0,1)*0.9*sin(x*0.17+d*0.09)
+	var edge:=maxf(0,absf(x)-8.0)
+	var fade:=smoothstep(0.0,20.0,edge)
+	var far:=smoothstep(22.0,110.0,edge)
+	var h:=1.1*sin(x*0.067+d*0.018)+0.72*sin(x*0.14-d*0.064)+0.32*sin(x*0.38+d*0.15)
+	var hill:=4.2+3.5*sin(d*0.010+x*0.031)+2.0*sin(d*0.024-x*0.062)
+	return fade*h+far*hill
 
 func mountain_height(x:float,d:float)->float:
 	var t:=clampf((absf(x)-55)/110,0,1)
 	var ridge:=sin(d*0.013+x*0.05)*0.55+sin(d*0.036-x*0.1)*0.20+sin(d*0.08+x*0.15)*0.10
 	return t*(21.0+ridge*29.0)*(1.55 if track==2 else 1.0)+land_height(x,d)
 
+
+func build_meadow()->void:
+	if track in [1,2,4]:
+		return
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(9):
+		var a:=float(i)*2.39996
+		var root:=Vector3(cos(a)*0.10,0,sin(a)*0.10)
+		var dir:=Vector3(cos(a),0,sin(a))
+		var side:=Vector3(-sin(a),0,cos(a))
+		var h:=0.28+0.10*sin(i*3.2)
+		var mid:=root+Vector3(0,h*0.56,0)+dir*0.055
+		var tip:=root+Vector3(0,h,0)+dir*0.13
+		for v in [root-side*0.019,mid-side*0.012,root+side*0.019,root+side*0.019,mid-side*0.012,mid+side*0.012,mid-side*0.012,tip,mid+side*0.012]:
+			st.set_color(Color.WHITE)
+			st.add_vertex(v)
+	st.generate_normals()
+	var mesh:=st.commit()
+	var material:=ShaderMaterial.new()
+	material.shader=preload("res://meadow.gdshader")
+	material.set_shader_parameter("green",Color("#77923e"))
+	for start_d in range(-30,int(LENGTHS[track])+60,40):
+		var mm:=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.use_colors=true
+		mm.mesh=mesh
+		mm.instance_count=1350
+		for i in range(mm.instance_count):
+			var d:=float(start_d)+rng.randf_range(0,40)
+			var x:=rng.randf_range(8.5,34.0)*(-1 if i%2==0 else 1)
+			var k:=rng.randf_range(0.55,1.7)
+			var y:=height(d)+land_height(x,d)+0.02
+			var p:=Vector3(curve(d)+x,y,-d)
+			mm.set_instance_transform(i,Transform3D(Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*k),p-Vector3(0,0,-float(start_d))))
+			var tint:=rng.randf_range(0.70,1.15)
+			mm.set_instance_color(i,Color(tint,tint,rng.randf_range(0.62,1.0)))
+		var inst:=MultiMeshInstance3D.new()
+		inst.multimesh=mm
+		inst.position=Vector3(0,0,-float(start_d))
+		inst.material_override=material
+		inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		inst.visibility_range_end=95
+		inst.visibility_range_end_margin=18
+		course.add_child(inst)
 
 func build_tree(p:Vector3,_pine:Material,_bark:Material)->void:
 	var n:=PINE_MODEL.instantiate() as Node3D
@@ -445,19 +473,15 @@ func real_log(p:Vector3)->Node3D:
 		set_model_range(n,150.0)
 	return holder
 
-func build_ger(p:Vector3,felt:Material,roof:Material,bark:Material)->void:
-	var c:=CylinderMesh.new()
-	c.top_radius=2.5
-	c.bottom_radius=2.5
-	c.height=1.65
-	mesh_node(course,c,p+Vector3(0,0.82,0),felt)
-	var r:=CylinderMesh.new()
-	r.top_radius=0.38
-	r.bottom_radius=2.65
-	r.height=1.23
-	mesh_node(course,r,p+Vector3(0,2.24,0),felt)
-	box(course,p+Vector3(0,0.68,2.48),Vector3(0.8,1.35,0.14),bark)
-	box(course,p+Vector3(0,1.72,0),Vector3(0.1,0.1,5.1),roof)
+func build_ger(p:Vector3,_felt:Material,_roof:Material,_bark:Material)->void:
+	var n:=GER_MODEL.instantiate() as Node3D
+	course.add_child(n)
+	var k:=rng.randf_range(2.5,3.5)
+	n.scale=Vector3.ONE*k
+	n.position=p+Vector3(0,0.55*k,0)
+	n.rotation.y=rng.randf_range(-0.6,0.6)
+	set_model_range(n,220.0)
+
 
 func flag(parent:Node3D,p:Vector3,c:Color,height_m:=3.6)->void:
 	var pole:=mat(Color("#ad7b38"),0.42)
@@ -515,8 +539,10 @@ func build_festival(felt:Material,bark:Material)->void:
 		for side in [-1,1]:
 			var xx:float=curve(z)+side*7.85
 			var yy:=height(z)
-			var rail:=box(course,Vector3(xx,yy+0.37,-z),Vector3(0.38,0.58,7.5),red if int(d/9)%2==0 else white)
-			rail.rotation.y=-atan2(curve(z+2)-curve(z),2)
+			if d<130 or d>LENGTHS[track]-100 or track in [3,4]:
+				var rail:=box(course,Vector3(xx,yy+0.43,-z),Vector3(0.13,0.32,7.5),red if int(d/9)%2==0 else white)
+				rail.rotation.y=-atan2(curve(z+2)-curve(z),2)
+				box(course,Vector3(xx,yy+0.45,-z),Vector3(0.13,0.9,0.13),bark)
 			if d%36==0:
 				flag(course,Vector3(xx+side*1.0,yy,-z),Color("#cf292d") if int(d/36)%2==0 else Color("#0753b5"))
 	# Grandstands at start and finish, colored spectator silhouettes.
@@ -527,14 +553,21 @@ func build_festival(felt:Material,bark:Material)->void:
 				box(course,center+Vector3(side*tier*1.4,0.35+tier*0.6,0),Vector3(1.65,0.7,16.0),blue if tier%2==0 else red)
 				for j in range(13):
 					var p:=center+Vector3(side*tier*1.4,0.9+tier*0.6,-7.0+j*1.1)
-					ball(course,p,Vector3(0.40,0.92,0.40),crowd_colors[(j+tier)%crowd_colors.size()])
-					ball(course,p+Vector3(0,0.55,0),Vector3(0.25,0.27,0.25),mat(Color("#b9835a")))
+					var attendee:=CROWD_MODEL.instantiate() as Node3D
+					course.add_child(attendee)
+					attendee.scale=Vector3.ONE*rng.randf_range(0.71,0.87)
+					attendee.position=p+Vector3(0,0.27,0)
+					attendee.rotation.y=-side*PI/2+rng.randf_range(-0.23,0.23)
+					set_model_range(attendee,60.0)
+
 			for zz in [-7.5,7.5]:
 				box(course,center+Vector3(side*1.4,2.7,zz),Vector3(0.13,5.4,0.13),gold)
 			box(course,center+Vector3(side*1.4,5.2,0),Vector3(5.2,0.18,17.0),blue)
 			box(course,center+Vector3(side*1.4,5.12,0),Vector3(5.3,0.10,17.1),gold)
 			if track!=4:
 				build_ger(center+Vector3(side*9.0,0,-10),felt,red,bark)
+				for j in range(3):
+					build_ger(center+Vector3(side*(12.0+j*6.4),0,6.0+j*4.2),felt,red,bark)
 	if track==4:
 		# Stylized Ulaanbaatar skyline and windows, original geometry.
 		var concrete:=mat(Color("#8a9aaa"))
@@ -550,6 +583,13 @@ func build_festival(felt:Material,bark:Material)->void:
 func build_ui()->void:
 	screen=CanvasLayer.new()
 	add_child(screen)
+	var film:=ColorRect.new()
+	film.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var grade:=ShaderMaterial.new()
+	grade.shader=preload("res://cinema.gdshader")
+	film.material=grade
+	screen.add_child(film)
 	var root:=Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -794,7 +834,7 @@ func start()->void:
 func place_camera(delta:float,instant:bool=false)->void:
 	var p:=player.position+Vector3(0,2.65-air,3.8)
 	if state=="menu":
-		p=player.position+Vector3(-3.7,2.0,-3.6)
+		p=player.position+Vector3(-3.5,1.95,-3.4)
 	if instant:
 		camera.position=p
 	else:

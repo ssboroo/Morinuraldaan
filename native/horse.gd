@@ -12,11 +12,15 @@ const HORSES = [
 	preload("res://assets/arabian-horse.glb"),
 	preload("res://assets/friesian-horse.glb")
 ]
-const HUMAN = preload("res://assets/rider.glb")
+const HUMAN = preload("res://assets/mongol-rider-rig.glb")
 const Deel=preload("res://deel.gd")
 var visual: Node3D
 var human: Node3D
 var human_skeleton: Skeleton3D
+var rider_anim:AnimationPlayer
+var rider_clips:Dictionary={}
+var reins:Array[MeshInstance3D]=[]
+var reins_material:StandardMaterial3D
 var horse_skeleton: Skeleton3D
 var seat_rest := Vector3.ZERO
 var seat_height := 1.63
@@ -78,6 +82,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	trunk.add_child(visual)
 	visual.rotation.y = PI
 	visual.scale = Vector3.ONE * 0.96
+	refine_horse_material(visual)
 	anim = find_animation(visual)
 	if anim:
 		for an in anim.get_animation_list():
@@ -91,38 +96,72 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 			seat_rest=horse_skeleton.get_bone_global_rest(seat_bone).origin
 	seat_height=[1.53,1.55,1.43,1.57][variant]
 	if variant!=1:
-		ball(trunk,Vector3(0,seat_height-0.09,0.12),Vector3(0.66,0.13,0.62),leather)
-		ball(trunk,Vector3(0,seat_height-0.17,0.12),Vector3(0.8,0.09,0.82),cloth)
+		ball(trunk,Vector3(0,seat_height-0.09,0.12),Vector3(0.52,0.10,0.52),leather)
 	rider=joint(trunk,Vector3(0,seat_height,0.10))
 	human=HUMAN.instantiate()
 	rider.add_child(human)
 	human.rotation.y=PI
 	human.scale=Vector3.ONE*0.78
 	human.position=Vector3(0,-0.75,0)
-	var ha:=find_animation(human)
-	if ha:
-		ha.stop()
+	rider_anim=find_animation(human)
+	if rider_anim:
+		for an in rider_anim.get_animation_list():
+			if "Gallop" in an:
+				rider_clips["gallop"]=an
+				rider_anim.get_animation(an).loop_mode=Animation.LOOP_LINEAR
+			elif "Idle" in an:
+				rider_clips["idle"]=an
+				rider_anim.get_animation(an).loop_mode=Animation.LOOP_LINEAR
+		if rider_clips.has("idle"):
+			rider_anim.play(rider_clips.idle)
 	human_skeleton=find_skeleton(human)
-	pose_human(0,0)
-	Deel.mount(human_skeleton,human,shirt)
-	# Saddle blanket with gold perimeter and ornamental side pendants.
-	var saddle:=joint(trunk,Vector3(0,seat_height-0.15,0.15))
+	recolor_rider(human,shirt)
+	# Thin draped saddle textile with curving profile, gold border,
+	# straps and antiqued brass ornaments.
+	var saddle:=joint(trunk,Vector3(0,seat_height-0.17,0.16))
 	for side in [-1,1]:
-		var blanket:=BoxMesh.new()
-		blanket.size=Vector3(0.06,0.37,0.77)
-		var cloth_panel:=MeshInstance3D.new()
-		cloth_panel.mesh=blanket
-		cloth_panel.material_override=cloth
-		saddle.add_child(cloth_panel)
-		cloth_panel.position=Vector3(float(side)*0.38,-0.09,0)
-		cloth_panel.rotation.z=float(side)*0.12
-		for z in [-0.34,0.34]:
-			Deel.strip(saddle,Vector3(side*0.42,-0.26,z),Vector3(side*0.42,0.08,z),gold,0.012)
-		Deel.strip(saddle,Vector3(side*0.43,-0.27,-0.34),Vector3(side*0.43,-0.27,0.34),gold,0.011)
-		for j in range(4):
-			var z:float=-0.27+j*0.18
-			Deel.sphere(saddle,Vector3(side*0.432,-0.12,z),Vector3(0.025,0.06,0.06),gold)
-			Deel.strip(saddle,Vector3(side*0.43,-0.27,z),Vector3(side*0.43,-0.33,z),gold,0.008)
+		var surf:=SurfaceTool.new()
+		surf.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for j in range(10):
+			var t:=float(j)/10.0
+			var tt:=float(j+1)/10.0
+			var x0:float=side*(0.18+sin(t*PI/2)*0.24)
+			var x1:float=side*(0.18+sin(tt*PI/2)*0.24)
+			var a:=Vector3(x0,-t*0.43,-0.39+0.06*t)
+			var b:=Vector3(x0,-t*0.43,0.39-0.06*t)
+			var c0:=Vector3(x1,-tt*0.43,-0.39+0.06*tt)
+			var d:=Vector3(x1,-tt*0.43,0.39-0.06*tt)
+			for v in [a,c0,b,b,c0,d]:
+				surf.add_vertex(v)
+		surf.generate_normals()
+		var panel_mesh:=MeshInstance3D.new()
+		panel_mesh.mesh=surf.commit()
+		var fabric:=ShaderMaterial.new()
+		fabric.shader=preload("res://textile.gdshader")
+		fabric.set_shader_parameter("textile_color",shirt)
+		panel_mesh.material_override=fabric
+		saddle.add_child(panel_mesh)
+		for z in [-0.32,0.32]:
+			for j in range(8):
+				var t:=float(j)/8
+				var tt:=float(j+1)/8
+				Deel.strip(saddle,Vector3(side*(0.18+sin(t*PI/2)*0.243),-t*0.43,z),Vector3(side*(0.18+sin(tt*PI/2)*0.243),-tt*0.43,z),gold,0.007)
+		Deel.strip(saddle,Vector3(side*0.425,-0.43,-0.32),Vector3(side*0.425,-0.43,0.32),gold,0.009)
+		for j in range(5):
+			var z0:float=-0.26+j*0.13
+			Deel.sphere(saddle,Vector3(side*0.425,-0.34,z0),Vector3(0.014,0.045,0.045),gold)
+	reins_material=mat(Color("#55341f"),0.75)
+	for i in range(4):
+		var m:=CylinderMesh.new()
+		m.top_radius=0.013
+		m.bottom_radius=0.013
+		m.height=1
+		m.radial_segments=7
+		var strip:=MeshInstance3D.new()
+		strip.mesh=m
+		strip.material_override=reins_material
+		trunk.add_child(strip)
+		reins.append(strip)
 	var bib := Label3D.new()
 	bib.text=str(number)
 	bib.font_size=52
@@ -130,6 +169,58 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	bib.position=Vector3(0,0.35,0.14)
 	bib.modulate=Color.WHITE
 	rider.add_child(bib)
+
+func update_reins()->void:
+	if not human_skeleton or not horse_skeleton or reins.size()!=4:
+		return
+	var jaw:=horse_skeleton.find_bone("Jaw")
+	if jaw<0:
+		jaw=horse_skeleton.find_bone("Head")
+	if jaw<0:
+		return
+	var muzzle:=horse_skeleton.to_global(horse_skeleton.get_bone_global_pose(jaw).origin)
+	for i in range(2):
+		var side:float=-1.0 if i==0 else 1.0
+		var hand:=human_skeleton.find_bone("Hand_L" if i==0 else "Hand_R")
+		if hand<0:
+			continue
+		var a:=trunk.to_local(human_skeleton.to_global(human_skeleton.get_bone_global_pose(hand).origin))
+		var b:=trunk.to_local(muzzle)+Vector3(side*0.13,-0.06,-0.14)
+		var middle:=(a+b)*0.5+Vector3(0,-0.07,0)
+		for j in range(2):
+			var start:=a if j==0 else middle
+			var finish:=middle if j==0 else b
+			var strap:=reins[i*2+j]
+			strap.position=(start+finish)*0.5
+			strap.quaternion=Quaternion(Vector3.UP,(finish-start).normalized())
+			strap.scale=Vector3(1,maxf(0.01,start.distance_to(finish)),1)
+
+func refine_horse_material(n:Node)->void:
+	if n is MeshInstance3D and n.mesh:
+		for i in range(n.mesh.get_surface_count()):
+			var original:Material=n.mesh.surface_get_material(i)
+			if original is StandardMaterial3D:
+				var m:=original.duplicate() as StandardMaterial3D
+				m.metallic=0.0
+				m.roughness=maxf(m.roughness,0.64)
+				n.set_surface_override_material(i,m)
+	for child in n.get_children():
+		refine_horse_material(child)
+
+func recolor_rider(n:Node,c:Color)->void:
+	if n is MeshInstance3D and n.mesh:
+		for i in range(n.mesh.get_surface_count()):
+			var original:Material=n.mesh.surface_get_material(i)
+			if original is StandardMaterial3D:
+				var m:=ShaderMaterial.new()
+				m.shader=preload("res://rider_pbr.gdshader")
+				m.set_shader_parameter("coat_tex",original.albedo_texture)
+				m.set_shader_parameter("coat_normal",original.normal_texture)
+				m.set_shader_parameter("coat_orm",original.roughness_texture)
+				m.set_shader_parameter("rider_color",c)
+				n.set_surface_override_material(i,m)
+	for child in n.get_children():
+		recolor_rider(child,c)
 
 func find_skeleton(n:Node)->Skeleton3D:
 	if n is Skeleton3D:
@@ -186,7 +277,13 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 	rider.rotation.x = -0.08-intensity*0.13+sin(elapsed)*0.04
 	if airborne:
 		rider.rotation.x=-0.38
-	pose_human(intensity,1.0 if airborne else 0.0)
+	if rider_anim:
+		var key:="gallop" if speed>4 else "idle"
+		if rider_clips.has(key):
+			if rider_anim.current_animation!=rider_clips[key]:
+				rider_anim.play(rider_clips[key],0.16)
+			rider_anim.speed_scale=clampf(speed/22.0,0.75,1.5) if key=="gallop" else 0.8
 	if horse_skeleton and seat_bone>=0:
 		var shift:=horse_skeleton.get_bone_global_pose(seat_bone).origin-seat_rest
 		rider.position.y=seat_height+clampf(shift.y,-0.15,0.15)
+	update_reins()

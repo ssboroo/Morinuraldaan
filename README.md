@@ -38,3 +38,8 @@ Godot 4.4.1 төсөл `native/` хавтаст бий. Бүрэн 3D camera, г
 - Blue/gold race HUD: position, elapsed time, speed, stamina, pickup count and route progress minimap. 8 single-player racers.
 - Festival gateway, waving pennants, red/white course rails, grandstands and ger camps. Five courses: steppe, Gobi, snowy Khuvsgul, Naadam camp, stylized Ulaanbaatar.
 - Live 3D title preview; the game remains named ХҮЛЭГ. The reference art is a visual direction, not a pre-rendered representation of actual gameplay.
+
+## V6 — ХҮЛЭГ / Cinematic Edition
+New fully textured Mongolian rider from a CC0 source with original mounted rig and two animation tracks, realistic ger and spectator meshes, denser wind-animated meadow patches, 2K scanned gravel/grass textures, photographic mountain sky blending, textile saddle decoration, dynamic reins and cinematic grading. Existing races, controls and online mode remain.
+
+Build requirements: Blender (for deterministic rig/LOD generation) and Godot 4.4.1. Run `bash native/assets_setup.sh` before import. The Windows EXE includes all assets. Default renderer is Compatibility for broad GPU support; on a supported modern GPU, optional command-line `--rendering-method forward_plus` enables SSAO. The actual gameplay remains real-time 3D, not the photoreal concept poster.

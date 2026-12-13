@@ -25,6 +25,8 @@ jobs:
       - name: Test and export
         run: |
           mkdir -p dist
+          sudo apt-get update -qq
+          sudo apt-get install -y blender
           bash native/assets_setup.sh
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --editor --import --quit
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --smoke-test

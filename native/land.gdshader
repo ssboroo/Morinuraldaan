@@ -7,6 +7,7 @@ uniform float tile_size = 2.6;
 uniform float grain = 0.16;
 uniform bool use_normal = false;
 uniform float snow = 0.0;
+uniform bool road_mode=false;
 varying vec3 world;
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
@@ -19,7 +20,15 @@ void fragment(){
 	vec2 uv=world.xz/tile_size;
 	vec3 fine=texture(ground_texture,uv).rgb;
 	vec3 coarse=texture(ground_texture,uv*0.23+vec2(0.37,0.52)).rgb;
-	ALBEDO=mix(base_color.rgb*mix(fine,coarse,0.24)*(0.85+broad*0.30),vec3(0.84,0.91,0.97)*(0.84+broad*0.18),snow);
+	vec3 surf=base_color.rgb*mix(fine,coarse,0.20)*(0.82+broad*0.36);
+	if(road_mode){
+		float d=-world.z;
+		float center=9.0*sin(d*0.007)+4.0*sin(d*0.021)+1.8*sin(d*0.044);
+		float across=world.x-center;
+		float worn=smoothstep(0.10,0.80,abs(sin(across*1.4+noise(world.xz*0.35)*0.75)));
+		surf*=mix(0.81,1.08,worn);
+	}
+	ALBEDO=mix(surf,vec3(0.84,0.91,0.97)*(0.84+broad*0.18),snow);
 	ROUGHNESS=0.90;
 	if(use_normal){
 		NORMAL_MAP=texture(normal_texture,uv).rgb;

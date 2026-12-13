@@ -27,3 +27,16 @@ get rock/textures/rock_07_arm_1k.jpg https://dl.polyhaven.org/file/ph-assets/Mod
 get rock/textures/rock_07_diff_1k.jpg https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_07/rock_07_diff_1k.jpg 8ff1965aa1664cc4abcc0131c44ee2b97ab14d6e131d7a51429ff261eeb101c8
 get rock/textures/rock_07_nor_gl_1k.jpg https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_07/rock_07_nor_gl_1k.jpg 57cb2210951aeb376164fce5f7c65f03e5599def04873b56cad0f173c275d78d
 get rock/rock_07_1k.gltf https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_07/rock_07_1k.gltf efcc2dcaa133ff8ad5c865dc2135772e8f5dbc83fa38db2ee2cf25382436b6e6
+
+# Cinematic edition: licensed source assets
+get mongol-man.glb https://cdn.mint.gg/owned-artifacts/268d8b6b41ff96499890450fb5624777b329a7301cccea2d477d66bc9a71ee11 846737de837dd6a7c4c450ed697ae24666fa06b64954a2fedbc4c4b7f2a1e980
+get ger.glb https://cdn.mint.gg/owned-artifacts/d05bb28b6d082f1dd8aaf982ff6fa4e3029875b6e74cd60913ba2aca6a0666e5 36e29111cd96c84309ddcc4c9051a4b9abb851bb3ab9d701413c8de6f50fb1be
+get alps.hdr https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/alps_field_2k.hdr 90ef5a4e0c46d0177a06406b59142a6bb426176a85c195fa23d2e443383a9e12
+get gravel-road.jpg https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_road/gravel_road_diff_2k.jpg 6313bb65816f2890a247cb9a5bae003ddef98cf55099d5abaf543a88e0ab3180
+get gravel-road-normal.jpg https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_road/gravel_road_nor_gl_2k.jpg 4fc9dfc7ebfe58e531225dc55b9c89d89c1abb51670e62da086f2a8fa4fb71db
+get meadow-grass.jpg https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/leafy_grass_diff_2k.jpg 8e1c6d21365d4b89bc5a35ab664da98a78dbc3ab9ba6100474881c8619a5b113
+get meadow-normal.jpg https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/leafy_grass/leafy_grass_nor_gl_2k.jpg df0cf0ce96e653f033e5b934d5b12995464bda027aa53bd12e329be889aa9f45
+
+if [[ ! -f assets/mongol-rider-rig.glb || ! -f assets/mongol-crowd.glb || rig_mongol.py -nt assets/mongol-rider-rig.glb ]]; then
+  blender -b -t 4 -P rig_mongol.py -- assets/mongol-man.glb assets/mongol-rider-rig.glb
+fi
