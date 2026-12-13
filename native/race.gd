@@ -1682,7 +1682,11 @@ func place_camera(delta:float,instant:bool=false)->void:
 	var steering:=float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
 	var speed_factor:=clampf(speed/MAX_SPEED,0.0,1.0)
 	var p:=player.position+Vector3(-steering*0.72,2.45-air,4.9+speed_factor*0.35)
-	if state=="menu":
+	var start_shot:=state=="race" and countdown>0.0
+	if start_shot:
+		# Front-facing broadcast shot reveals the full Naadam starting grid.
+		p=player.position+Vector3(0,3.0,-11.5)
+	elif state=="menu":
 		p=player.position+Vector3(-3.8,1.8,-3.4)
 	elif state=="result":
 		# Post-finish broadcast angle: low three-quarter hero shot of horse and rider.
@@ -1691,14 +1695,16 @@ func place_camera(delta:float,instant:bool=false)->void:
 		camera.position=p
 	else:
 		camera.position=camera.position.lerp(p,clampf(delta*(4.2 if state=="result" else 6.0),0,1))
-	if state=="menu":
+	if start_shot:
+		camera.look_at(player.position+Vector3(0,1.15,1.4),Vector3.UP)
+	elif state=="menu":
 		camera.look_at(player.position+Vector3(1.90,1.40,-1.75),Vector3.UP)
 	elif state=="result":
 		camera.look_at(player.position+Vector3(0,1.25,-0.25),Vector3.UP)
 	else:
 		camera.look_at(player.position+Vector3(steering*0.30,1.48-air,-9.8),Vector3.UP)
 		camera.rotation.z=lerpf(camera.rotation.z,-steering*0.018,clampf(delta*4.5,0,1))
-	var target_fov:=58.0 if state=="menu" else (48.0 if state=="result" else 61+speed*0.52)
+	var target_fov:=52.0 if start_shot else (58.0 if state=="menu" else (48.0 if state=="result" else 61+speed*0.52))
 	camera.fov=lerpf(camera.fov,target_fov,clampf(delta*(2.0 if state=="result" else 3.2),0,1))
 	if instant and state=="menu":
 		camera.fov=58
@@ -1750,6 +1756,10 @@ func _physics_process(delta:float)->void:
 func _process(delta:float)->void:
 	if game_hud:
 		game_hud.visible=state in ["race","paused"]
+		game_hud.countdown=countdown if state=="race" else 0.0
+		game_hud.horse_name=HORSE_NAMES[horse_variant]
+		game_hud.horse_tag=HORSE_STATS[horse_variant]
+		game_hud.free_ride=free_ride
 		game_hud.queue_redraw()
 	
 	if online and connected and online_started and state in ["race","result"]:
@@ -1986,6 +1996,10 @@ func race_step(delta:float)->void:
 	game_hud.tokens=score
 	game_hud.jumping=air>0.03
 	game_hud.race_name=NAMES[track]
+	game_hud.horse_name=HORSE_NAMES[horse_variant]
+	game_hud.horse_tag=HORSE_STATS[horse_variant]
+	game_hud.countdown=countdown
+	game_hud.free_ride=free_ride
 	game_hud.online=online
 	game_hud.progress=clampf(distance/LENGTHS[track],0.0,1.0)
 	game_hud.remaining=maxf(0,LENGTHS[track]-distance)
