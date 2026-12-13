@@ -32,8 +32,20 @@ const PINE_MODEL=preload("res://assets/pine.glb")
 const LOG_MODEL=preload("res://assets/log.glb")
 const GER_MODEL=preload("res://assets/ger.glb")
 const CROWD_MODEL=preload("res://assets/mongol-crowd.glb")
-const HORSE_NAMES=["Хүрэн","Хээр","Хонгор","Хар"]
-const HORSE_STATS=["Хурд +++  |  Тэсвэр ++","Хурд ++  |  Тэсвэр +++","Хурд ++++  |  Тэсвэр +","Хурд ++  |  Үсрэлт +++"]
+const HORSE_NAMES=["Хээр","Зээрд","Шарга","Хонгор","Хар"]
+const HORSE_COATS=[Color("#9a5528"),Color("#bd682d"),Color("#bd9147"),Color("#e4c57a"),Color("#29282b")]
+const Stable=preload("res://stable_profile.gd")
+var stable_panel:VBoxContainer
+var stable_name:LineEdit
+var stable_status:Label
+var training_bars:Array[ProgressBar]=[]
+var training_buttons:Array[Button]=[]
+var gear_choices:Array[OptionButton]=[]
+var gear_buttons:Array[Button]=[]
+var stable_tabs:TabContainer
+var stable_header:Label
+var stable_message:=""
+const HORSE_STATS=["Тэнцвэртэй хүлэг","Хурдасгал сайтай","Тэсвэр сайтай","Удирдлага сайтай","Үсрэлт сайтай"]
 var horse_variant:=0
 var horse_choice: OptionButton
 var horse_details: Label
@@ -171,6 +183,7 @@ func height(d:float) -> float:
 
 func _ready() -> void:
 	profile.load_file()
+	horse_variant=profile.stable.selected
 	sound=RaceAudio.new()
 	add_child(sound)
 	var save:=ConfigFile.new()
@@ -225,6 +238,34 @@ func _ready() -> void:
 	build_ui()
 	build_course()
 	place_camera(0.0, true)
+	if "--stable-test" in OS.get_cmdline_user_args():
+		var p=CareerProfile.new()
+		p.tokens=100
+		var cost:int=p.stable.train(0,0,p.tokens)
+		assert(cost==12)
+		p.tokens-=cost
+		assert(p.stable.horse(0).levels[0]==1 and p.stable.horse(1).levels[0]==0)
+		assert(p.stable.train(0,0,p.tokens)==-1)
+		assert(p.stable.equip(0,0,2,p.tokens)==-1)
+		cost=p.stable.equip(0,0,1,p.tokens)
+		assert(cost==20)
+		p.tokens-=cost
+		assert(p.stable.equip(0,0,0,p.tokens)==0)
+		assert(p.stable.equip(0,0,1,p.tokens)==0)
+		p.stable.horse(0).name="Тэнгэр"
+		p.stable.record(0,1,5)
+		assert(p.stable.horse(0).xp==50 and p.stable.horse(0).wins==1)
+		var path:="user://stable_test.cfg"
+		assert(p.save_file(path)==OK)
+		var q=CareerProfile.new()
+		q.load_file(path)
+		assert(q.stable.horse(0).name=="Тэнгэр" and q.stable.horse(0).equipped[0]==1 and q.tokens==68)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		open_gold_section(3)
+		assert(stable_panel.visible and training_buttons.size()==4 and gear_choices.size()==3)
+		show_home()
+		print("STABLE TEST: 5 horses, training, wallet, gear ownership, XP, save and UI OK")
+		get_tree().quit()
 	if "--v12-test" in OS.get_cmdline_user_args():
 		assert(sound.sounds.size()==12)
 		var test_profile=CareerProfile.new()
@@ -499,12 +540,13 @@ func build_course() -> void:
 
 	player=Horse.new()
 	course.add_child(player)
-	player.build(Color("#9c6037"),RIDER_COLORS[rider_variant],8,horse_variant)
+	player.build(HORSE_COATS[horse_variant],RIDER_COLORS[rider_variant],8,horse_variant)
+	player.apply_equipment(profile.stable.horse(horse_variant).equipped)
 	for i in range(0 if online else RACE_COUNTS[track]-1):
 		var h:=Horse.new()
 		course.add_child(h)
 		var colors: Array[Color]=[Color("#4b3a32"),Color("#c1a17c"),Color("#a54d2f"),Color("#d1c6ab"),Color("#43474a")]
-		h.build(colors[i%colors.size()],RIDER_COLORS[(i+1)%4],i+1,i%4)
+		h.build(HORSE_COATS[i%5],RIDER_COLORS[(i+1)%4],i+1,i%5)
 		h.set_meta("d",-float(i/4)*2.8)
 		h.set_meta("current_v",0.0)
 		h.set_meta("x",float(i%4-2)*2.65+1.0)
@@ -961,6 +1003,7 @@ func build_ui()->void:
 	profile_text.modulate=Color("#e9bb79")
 	col.add_child(profile_text)
 	profile_text.hide()
+	build_stable(col)
 	rider_choice=OptionButton.new()
 	rider_choice.custom_minimum_size=Vector2(0,42)
 	for i in range(RIDER_NAMES.size()):
@@ -1143,7 +1186,7 @@ func build_gold_home(root:Control)->void:
 	menu.size=Vector2(410,335)
 	menu.add_theme_constant_override("separation",5)
 	home.add_child(menu)
-	var words:=["КАРЬЕР","ШУУД УРАЛДААН","ОНЛАЙН","МОРЬ СОНГОХ","ТОХИРГОО","ГАРАХ"]
+	var words:=["КАРЬЕР","ШУУД УРАЛДААН","ОНЛАЙН","МИНИЙ ХҮЛЭГ","ТОХИРГОО","ГАРАХ"]
 	for i in range(words.size()):
 		var b:=Button.new()
 		b.text=words[i]
@@ -1173,7 +1216,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="CINEMATIC GOLD  /  V12"
+	edition.text="CINEMATIC GOLD  /  V13"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1207,12 +1250,16 @@ func open_gold_section(i:int)->void:
 		course_choice.select(unlock)
 		select_track(unlock)
 	menu_title.hide()
-	menu_sub.text=["КАРЬЕР  /  НААДАМ СОНГОХ","ШУУД УРАЛДААН","ОНЛАЙН  /  HOST & JOIN","МОРЬ, УНААЧ СОНГОХ","ТОХИРГОО"][i]
+	menu_sub.text=["КАРЬЕР  /  НААДАМ СОНГОХ","ШУУД УРАЛДААН","ОНЛАЙН  /  HOST & JOIN","МИНИЙ ХҮЛЭГ  /  ХӨГЖҮҮЛЭЛТ","ТОХИРГОО"][i]
 	horse_choice.visible=i in [0,1,2,3]
-	horse_details.visible=horse_choice.visible
+	horse_details.visible=horse_choice.visible and i!=3
+	stable_panel.visible=i==3
+	if i==3:
+		stable_message=""
+		refresh_stable()
 	profile_text.visible=i in [0,1]
 	refresh_profile()
-	rider_choice.visible=horse_choice.visible
+	rider_choice.visible=horse_choice.visible and i!=3
 	course_choice.visible=i in [0,1,2]
 	play_button.visible=i in [0,1,2]
 	online_row.visible=i==2
@@ -1241,7 +1288,7 @@ func toggle_pause()->void:
 		panel.show()
 		menu_title.hide()
 		menu_sub.text="ТҮР ЗОГССОН"
-		for c in [horse_choice,horse_details,rider_choice,course_choice,online_row,settings_box,net_status,profile_text]:c.hide()
+		for c in [horse_choice,horse_details,rider_choice,course_choice,online_row,settings_box,net_status,profile_text,stable_panel]:c.hide()
 		play_button.show()
 		play_button.text="ҮРГЭЛЖЛҮҮЛЭХ  →"
 	elif state=="paused":
@@ -1252,10 +1299,26 @@ func toggle_pause()->void:
 
 func select_horse(i:int)->void:
 	horse_variant=clampi(i,0,HORSE_NAMES.size()-1)
+	profile.stable.selected=horse_variant
+	profile.save_file()
 	horse_details.text=HORSE_STATS[horse_variant]
+	stable_message=""
+	refresh_stable()
 	if state in ["menu","result"] and not online_started:
-		build_course()
+		rebuild_preview_horse()
 		place_camera(0,true)
+
+func rebuild_preview_horse()->void:
+	if not is_instance_valid(course) or not is_instance_valid(player):return
+	var old_transform:Transform3D=player.transform
+	course.remove_child(player)
+	player.queue_free()
+	player=Horse.new()
+	course.add_child(player)
+	player.build(HORSE_COATS[horse_variant],RIDER_COLORS[rider_variant],8,horse_variant)
+	player.apply_equipment(profile.stable.horse(horse_variant).equipped)
+	player.transform=old_transform
+	player.animate(0.0,0.0,false,0.0)
 
 func refresh_career()->void:
 	if not is_instance_valid(course_choice):
@@ -1387,6 +1450,7 @@ func _process(delta:float)->void:
 			else:
 				_submit_snapshot.rpc_id(1,race_id,distance,lateral,air,speed,state=="result",horse_variant,rider_variant)
 		update_remote(delta)
+	if state=="menu" and menu_section=="horse" and is_instance_valid(player):player.animate(delta,0,false,0)
 	place_camera(delta)
 	camera_impact=move_toward(camera_impact,0.0,delta*5)
 	if is_instance_valid(weather_fx):
@@ -1503,7 +1567,7 @@ func race_step(delta:float)->void:
 	var boost:=Input.is_physical_key_pressed(KEY_SHIFT) and energy>1
 	var target:=MAX_SPEED if boost else (13.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) else 10.0)
 	if not online:
-		target+=float([0, -0.3, 0.5,-0.4][horse_variant])
+		target+=float([0.0,0.35,-0.1,-0.15,-0.25][horse_variant])+float(profile.stable.horse(horse_variant).levels[0])*0.12
 	penalty=maxf(0,penalty-delta)
 	if penalty>0:
 		target=minf(target,5.5)
@@ -1511,10 +1575,14 @@ func race_step(delta:float)->void:
 		target=4.0
 	var slope:=clampf((height(distance+3)-height(distance))/3.0,-0.25,0.25)
 	target-=slope*2.0
-	speed=move_toward(speed,minf(target,MAX_SPEED),delta*(2.2 if target>speed else 3.8))
+	var upgrades:Dictionary=profile.stable.horse(horse_variant)
+	var accel_bonus:=0.0 if online else float(upgrades.levels[0])*0.12
+	speed=move_toward(speed,minf(target,MAX_SPEED),delta*(2.2+accel_bonus if target>speed else 3.8))
 	peak_speed=maxf(peak_speed,speed)
-	energy=clampf(energy+delta*(-10.0 if boost else (2.8 if horse_variant==1 and not online else 2.0)),0,100)
-	strafe_velocity=move_toward(strafe_velocity,turn*(2.5+speed*0.10),delta*(9.0 if track!=3 else 6.5))
+	var endurance:=0.0 if online else float(upgrades.levels[1])*0.55+float(upgrades.equipped[0])*0.65+(0.7 if horse_variant==2 else 0.0)
+	energy=clampf(energy+delta*(-10.0+endurance if boost else 2.0+endurance*0.42),0,100)
+	var handling:=0.0 if online else float(upgrades.levels[3])*0.35+float(upgrades.equipped[1])*0.55+(0.8 if horse_variant==3 else 0.0)
+	strafe_velocity=move_toward(strafe_velocity,turn*(2.5+speed*0.10),delta*((9.0 if track!=3 else 6.5)+handling))
 	lateral=clampf(lateral+strafe_velocity*delta,-7,7)
 	if absf(lateral)>6.6:
 		speed*=1-delta
@@ -1530,7 +1598,7 @@ func race_step(delta:float)->void:
 		# Jump is always available, even if stamina has reached zero.
 		energy=maxf(0,energy-3)
 		jump_cooldown=1.15
-		vert=JUMP_SPEED
+		vert=minf(4.98,JUMP_SPEED+(0.0 if online else float(upgrades.levels[2])*0.022+float(upgrades.equipped[2])*0.028))
 		air=0.01
 		sound.effect("jump",-10)
 	if air>0:
@@ -1629,7 +1697,7 @@ func race_step(delta:float)->void:
 		panel.show()
 		home.hide()
 		menu_section="result"
-		for c in [horse_choice,horse_details,rider_choice,course_choice,online_row,settings_box]:c.hide()
+		for c in [horse_choice,horse_details,rider_choice,course_choice,online_row,settings_box,stable_panel]:c.hide()
 		play_button.show()
 		net_status.visible=online
 		menu_back.show()
@@ -1642,7 +1710,9 @@ func race_step(delta:float)->void:
 		sound.effect("go",-9,1.18)
 		if not online:
 			var record:bool=profile.finish(track,rank,clock,score)
+			var xp:int=profile.stable.record(horse_variant,rank,jumps_cleared)
 			profile.save_file()
+			profile_text.text+="  ·  +%d XP"%xp
 			profile_text.text+="
 +%d ШАГАЙ  ·  НИЙТ %d%s"%[profile.last_reward,profile.tokens,"  ·  ШИНЭ РЕКОРД" if record else ""]
 		play_button.text="ДАХИН УРАЛДАХ  →"
@@ -1791,7 +1861,7 @@ func _submit_snapshot(round_id:int,d:float,x:float,j:float,v:float,finished:bool
 		var old:Dictionary=remote_snapshots[id]
 		if d<float(old.d)-1.0 or d-float(old.d)>90:
 			return
-	_receive_snapshot.rpc(id,round_id,d,x,j,v,finished and d>=LENGTHS[track],clampi(variant,0,3),clampi(character,0,3))
+	_receive_snapshot.rpc(id,round_id,d,x,j,v,finished and d>=LENGTHS[track],clampi(variant,0,4),clampi(character,0,3))
 
 @rpc("authority","call_local","unreliable_ordered",1)
 func _receive_snapshot(id:int,round_id:int,d:float,x:float,j:float,v:float,finished:bool,variant:int,character:int)->void:
@@ -1800,7 +1870,7 @@ func _receive_snapshot(id:int,round_id:int,d:float,x:float,j:float,v:float,finis
 	if not remote_horses.has(id):
 		var h:=Horse.new()
 		course.add_child(h)
-		h.build(Color("#a06c43"),RIDER_COLORS[clampi(character,0,3)],id%99,clampi(variant,0,3))
+		h.build(HORSE_COATS[clampi(variant,0,4)],RIDER_COLORS[clampi(character,0,3)],id%99,clampi(variant,0,4))
 		h.position=Vector3(curve(d)+x,height(d)+j+0.12,-d)
 		remote_horses[id]=h
 	remote_snapshots[id]={"d":d,"x":x,"j":j,"v":v,"finished":finished}
@@ -1874,3 +1944,158 @@ func add_race_line(d:float,finish:bool)->void:
 		for i in range(28):
 			var x:=curve(d)+(float(i)-13.5)*0.52
 			box(course,Vector3(x,height(d)+0.125,-d+float(row)*0.30),Vector3(0.52,0.018,0.30),white if (i+row)%2==0 else (dark if finish else gold))
+
+func build_stable(parent:VBoxContainer)->void:
+	stable_panel=VBoxContainer.new()
+	stable_panel.add_theme_constant_override("separation",5)
+	parent.add_child(stable_panel)
+	stable_header=Label.new()
+	stable_header.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	stable_header.add_theme_font_size_override("font_size",15)
+	stable_header.modulate=menu_gold
+	stable_panel.add_child(stable_header)
+	var identity:=HBoxContainer.new()
+	stable_panel.add_child(identity)
+	stable_name=LineEdit.new()
+	stable_name.placeholder_text="Хүлэгтээ нэр өгөх"
+	stable_name.max_length=24
+	stable_name.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	stable_name.text_submitted.connect(func(_value:String):save_horse_name())
+	identity.add_child(stable_name)
+	var save:=Button.new()
+	save.text="ХАДГАЛАХ"
+	save.pressed.connect(save_horse_name)
+	identity.add_child(save)
+	var rotate:=Button.new()
+	rotate.text="↻"
+	rotate.tooltip_text="Морь, тоноглолыг өөр талаас харах"
+	rotate.pressed.connect(func():
+		if is_instance_valid(player):player.rotate_y(PI/4))
+	identity.add_child(rotate)
+	stable_tabs=TabContainer.new()
+	stable_tabs.custom_minimum_size=Vector2(0,255)
+	stable_panel.add_child(stable_tabs)
+	var training:=VBoxContainer.new()
+	training.name="СУРГАЛТ"
+	training.add_theme_constant_override("separation",7)
+	stable_tabs.add_child(training)
+	for i in range(4):
+		var row:=HBoxContainer.new()
+		training.add_child(row)
+		var caption:=Label.new()
+		caption.text=Stable.STATS[i]
+		caption.custom_minimum_size.x=115
+		caption.add_theme_font_size_override("font_size",13)
+		row.add_child(caption)
+		var bar:=ProgressBar.new()
+		bar.min_value=0
+		bar.max_value=5
+		bar.show_percentage=false
+		bar.custom_minimum_size=Vector2(115,18)
+		bar.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var bg:=StyleBoxFlat.new()
+		bg.bg_color=Color("#342c23")
+		bar.add_theme_stylebox_override("background",bg)
+		var fill:=StyleBoxFlat.new()
+		fill.bg_color=menu_gold
+		bar.add_theme_stylebox_override("fill",fill)
+		row.add_child(bar)
+		training_bars.append(bar)
+		var button:=Button.new()
+		button.custom_minimum_size.x=155
+		button.add_theme_font_size_override("font_size",13)
+		button.pressed.connect(train_stat.bind(i))
+		row.add_child(button)
+		training_buttons.append(button)
+	var hint:=Label.new()
+	hint.text="Уралдаж XP олно. Түвшин ахих тусам сургалтын үнэ нэмэгдэнэ."
+	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size",13)
+	hint.modulate=Color("#d5c4a4")
+	training.add_child(hint)
+	var equipment:=VBoxContainer.new()
+	equipment.name="ТОНОГЛОЛ"
+	equipment.add_theme_constant_override("separation",6)
+	stable_tabs.add_child(equipment)
+	for i in range(3):
+		var label:=Label.new()
+		label.text=Stable.SLOTS[i]
+		label.add_theme_font_size_override("font_size",13)
+		label.modulate=menu_gold
+		equipment.add_child(label)
+		var row:=HBoxContainer.new()
+		equipment.add_child(row)
+		var choice:=OptionButton.new()
+		choice.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		choice.add_theme_font_size_override("font_size",14)
+		for j in range(3):choice.add_item(Stable.GEARS[i][j],j)
+		choice.item_selected.connect(func(_n:int):refresh_gear_button(i))
+		row.add_child(choice)
+		gear_choices.append(choice)
+		var button:=Button.new()
+		button.custom_minimum_size.x=120
+		button.add_theme_font_size_override("font_size",13)
+		button.pressed.connect(equip_gear.bind(i))
+		row.add_child(button)
+		gear_buttons.append(button)
+	stable_status=Label.new()
+	stable_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	stable_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	stable_status.add_theme_font_size_override("font_size",14)
+	stable_status.modulate=Color("#e5c784")
+	stable_panel.add_child(stable_status)
+	stable_panel.hide()
+	refresh_stable()
+
+func refresh_stable()->void:
+	if not is_instance_valid(stable_panel):return
+	var h:Dictionary=profile.stable.horse(horse_variant)
+	stable_header.text="%s  ·  XP %d  ·  ТҮРҮҮ %d  ·  ◆ %d"%[str(h.name) if not str(h.name).is_empty() else HORSE_NAMES[horse_variant],h.xp,h.wins,profile.tokens]
+	stable_name.text=str(h.name)
+	for i in range(4):
+		var lv:int=h.levels[i]
+		training_bars[i].value=lv
+		var cost:int=profile.stable.training_cost(horse_variant,i)
+		training_buttons[i].text="ДЭЭД ТҮВШИН" if lv>=5 else ("XP %d ШААРДЛАГАТАЙ"%(lv*30) if h.xp<lv*30 else "LV %d → %d  ◆%d"%[lv,lv+1,cost])
+		training_buttons[i].disabled=lv>=5 or h.xp<lv*30 or profile.tokens<cost
+	for i in range(3):
+		for j in range(3):
+			gear_choices[i].set_item_text(j,Stable.GEARS[i][j]+("  ✓" if j==h.equipped[i] else ("  · Авсан" if j<=h.owned[i] else "  ◆%d"%profile.stable.gear_cost(i,j))))
+		gear_choices[i].select(h.equipped[i])
+		refresh_gear_button(i)
+	stable_status.text=stable_message if not stable_message.is_empty() else "ТОНОГЛОЛ, СУРГАЛТ НЬ ОНЛАЙНД ДАВУУ ТАЛ ӨГӨХГҮЙ"
+
+func refresh_gear_button(slot:int)->void:
+	if slot>=gear_buttons.size():return
+	var h:Dictionary=profile.stable.horse(horse_variant)
+	var tier:=gear_choices[slot].selected
+	var button:=gear_buttons[slot]
+	var price:int=profile.stable.gear_cost(slot,tier)
+	button.text="ТОНОГЛОСОН" if tier==h.equipped[slot] else ("ТОНОГЛОХ" if tier<=h.owned[slot] else "АВАХ ◆%d"%price)
+	button.disabled=tier==h.equipped[slot] or tier>h.owned[slot]+1 or (tier>h.owned[slot] and profile.tokens<price)
+
+func save_horse_name()->void:
+	profile.stable.horse(horse_variant).name=stable_name.text.strip_edges().substr(0,24)
+	profile.save_file()
+	stable_message="НЭР ХАДГАЛАГДЛАА"
+	refresh_stable()
+
+func train_stat(stat:int)->void:
+	var cost:int=profile.stable.train(horse_variant,stat,profile.tokens)
+	if cost<0:return
+	profile.tokens-=cost
+	profile.save_file()
+	stable_message=Stable.STATS[stat]+" САЙЖИРЛАА!"
+	sound.effect("pickup",-10)
+	refresh_stable()
+
+func equip_gear(slot:int)->void:
+	var tier:=gear_choices[slot].selected
+	var cost:int=profile.stable.equip(horse_variant,slot,tier,profile.tokens)
+	if cost<0:return
+	profile.tokens-=cost
+	profile.save_file()
+	stable_message="ТОНОГЛОЛ ШИНЭЧЛЭГДЛЭЭ"
+	if is_instance_valid(player):player.apply_equipment(profile.stable.horse(horse_variant).equipped)
+	sound.effect("pickup",-10)
+	refresh_stable()

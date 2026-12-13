@@ -110,3 +110,12 @@ This is a vertical-slice draft, not a claim of a finished AAA production.
 - Low/balanced/high visual presets, master volume control, visible starting and finish markings.
 - Standalone Windows x64: Khuleg-AAA-Draft-V12.exe. Uses the existing 4.4.1 embedded runtime. The package was tested headlessly with Godot 4.7.2; native Windows rendering, actual GPU performance and Internet multiplayer still require testing. No Steam matchmaking, full motion-capture IK, or production AAA asset quality is represented as complete.
 - Regression: --v12-test, --scale-test, --jump-test, --smoke-test, --ai-test, --ui-test.
+
+## V13 — Stable Edition
+
+- Dedicated МИНИЙ ХҮЛЭГ (My Horse) menu with live 3D preview, rotation, per-horse naming, five selectable coat variants, XP and individual race/win counts.
+- Four trainable stats (speed, endurance, jump, handling), five levels each. Training requires tokens and progressively more XP. Race rewards feed the same persistent wallet; a single 80-token starter grant is added when migrating from V12.
+- Three equipment slots (saddle, bridle, stirrups), three tiers each; items purchased per horse, separately equipped/unequipped without charging twice. Equipment affects offline racing and visually changes saddle color/studs, reins and stirrup metal. Upgrade effects are excluded online.
+- Five coat appearances currently share the existing custom rigged horse geometry; the five separately generated horse reference images are not separate GLB meshes until those models are supplied and rigged.
+- V12 save file retains prior records and adds stable sections. Tests: --stable-test covers purchase/ownership, XP, wallet, per-horse independence, save/readback and menu navigation. Existing regression tests retained.
+- Windows x64 standalone: Khuleg-Stable-Edition-V13.exe; native Windows visual/GPU verification remains outstanding.

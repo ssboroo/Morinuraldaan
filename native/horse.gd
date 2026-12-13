@@ -34,6 +34,9 @@ var seat_bone := -1
 var anim: AnimationPlayer
 var elapsed := 0.0
 var coat: Color
+var saddle_visual:Node3D
+var equipment_ornaments:Node3D
+var horse_color_index:=0
 var body_material: StandardMaterial3D
 var dark: StandardMaterial3D
 var hoof: StandardMaterial3D
@@ -83,6 +86,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	var white := mat(Color("#ddd6be"))
 	trunk = joint(self,Vector3.ZERO)
 	# Licensed, fully rigged 119k triangle horse with racing tack.
+	horse_color_index=clampi(variant,0,4)
 	variant=clampi(variant,0,HORSES.size()-1)
 	var custom_horse_path:="res://assets/custom/horse.glb"
 	var custom_horse:=ResourceLoader.exists(custom_horse_path)
@@ -141,6 +145,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		var saddle_scene:PackedScene=load("res://assets/custom/saddle.glb")
 		var handcraft:Node3D=saddle_scene.instantiate()
 		saddle.add_child(handcraft)
+		saddle_visual=handcraft
 		handcraft.rotation.y=-PI/2
 		handcraft.scale=Vector3.ONE*0.49
 		handcraft.position=Vector3(0,-0.54,0.0) if user_horse else Vector3(0,-0.32,0.0)
@@ -247,12 +252,19 @@ func refine_horse_material(n:Node)->void:
 		for i in range(n.mesh.get_surface_count()):
 			var original:Material=n.mesh.surface_get_material(i)
 			if original is StandardMaterial3D:
-				var m:=original.duplicate() as StandardMaterial3D
-				m.metallic=0.0
-				if user_horse:
-					m.albedo_color=coat.lightened(0.38)
-				m.roughness=maxf(m.roughness,0.64)
-				n.set_surface_override_material(i,m)
+				if user_horse and original.albedo_texture:
+					var shader:=ShaderMaterial.new()
+					shader.shader=preload("res://horse_coat.gdshader")
+					shader.set_shader_parameter("coat_tex",original.albedo_texture)
+					shader.set_shader_parameter("coat_normal",original.normal_texture)
+					shader.set_shader_parameter("dye",coat)
+					shader.set_shader_parameter("light_mane",1.0 if horse_color_index==3 else 0.0)
+					n.set_surface_override_material(i,shader)
+				else:
+					var m:=original.duplicate() as StandardMaterial3D
+					m.metallic=0.0
+					m.roughness=maxf(m.roughness,0.64)
+					n.set_surface_override_material(i,m)
 	for child in n.get_children():
 		refine_horse_material(child)
 
@@ -392,3 +404,35 @@ func jump_joint(name:String,radians:float,weight:float)->void:
 	var desired:=rest*Quaternion(axis.normalized(),radians)
 	var current:=horse_skeleton.get_bone_pose_rotation(id)
 	horse_skeleton.set_bone_pose_rotation(id,current.slerp(desired,weight))
+
+func apply_equipment(gear:Array)->void:
+	if gear.size()!=3:return
+	var saddle_tier:=clampi(int(gear[0]),0,2)
+	if is_instance_valid(equipment_ornaments):
+		equipment_ornaments.free()
+	equipment_ornaments=Node3D.new()
+	mount.add_child(equipment_ornaments)
+	if saddle_tier>0:
+		var ornament:=mat(Color("#d9d8d2") if saddle_tier==1 else Color("#e7b34d"),0.27)
+		ornament.metallic=0.78
+		for side in [-1,1]:
+			for j in range(4 if saddle_tier==1 else 6):
+				var studs:=ball(equipment_ornaments,Vector3(side*0.295,-0.31,-0.23+float(j)*0.083),Vector3(0.024,0.045,0.045),ornament)
+				studs.rotation.z=side*0.12
+	if is_instance_valid(saddle_visual):
+		tint_saddle(saddle_visual,[Color.WHITE,Color("#83b6ec"),Color("#ffdc84")][saddle_tier])
+	if is_instance_valid(reins_material):
+		reins_material.albedo_color=[Color("#55341f"),Color("#a43b37"),Color("#d5ae55")][clampi(int(gear[1]),0,2)]
+	for ring in stirrups:
+		var tier:=clampi(int(gear[2]),0,2)
+		ring.material_override=mat([Color("#8c8b82"),Color("#d7dee2"),Color("#e0b253")][tier],0.28)
+		ring.material_override.metallic=0.7
+func tint_saddle(n:Node,c:Color)->void:
+	if n is MeshInstance3D and n.mesh:
+		for i in range(n.mesh.get_surface_count()):
+			var source:Material=n.mesh.surface_get_material(i)
+			if source is StandardMaterial3D:
+				var m:=source.duplicate() as StandardMaterial3D
+				m.albedo_color=c
+				n.set_surface_override_material(i,m)
+	for child in n.get_children():tint_saddle(child,c)
