@@ -61,3 +61,14 @@ Build manually via Godot 4.4.1, after asset_setup.sh and extracting the custom
 pack. Regression: `godot --headless --path native -- --ai-test` checks that AI
 riders actually collide and jump. The custom_pipeline.py/custom_rider.py tools
 document the optimization and rigging stages.
+
+## ХҮЛЭГ — Showcase V8
+
+Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
+- Career: Sum → Aimag → Regional → Ikh Khurd → National Naadam; top-three finish unlocks the next stage, saved locally.
+- Quick race and existing direct-IP multiplayer; no Free Ride.
+- 15 m/s (54 km/h) capped gallop, gradual acceleration/braking; 9.81 m/s² gravity and 4.8 m/s takeoff, approximately 1.15 m peak.
+- New user-provided PBR grandstand, mountain ridge and golden shagai; original horse/character assets unified, gate sizes grow by tournament.
+- New dark navy/gold HUD, route and stamina indicators, original Khuleg wordmark.
+- Source test commands: `godot --headless --path native -- --jump-test`, `--smoke-test`, `--ai-test`.
+- Windows distribution retains the previous 4.4.1 runtime; the pack is rebuilt from verified existing imports and source scripts using `native/build_showcase.py`. The newly supplied GLBs load at runtime. Windows-native execution and public Internet matchmaking require separate verification.

@@ -80,13 +80,13 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	# Licensed, fully rigged 119k triangle horse with racing tack.
 	variant=clampi(variant,0,HORSES.size()-1)
 	var custom_horse_path:="res://assets/custom/horse.glb"
-	var custom_horse:=variant==0 and ResourceLoader.exists(custom_horse_path)
+	var custom_horse:=ResourceLoader.exists(custom_horse_path)
 	user_horse=custom_horse
 	var horse_scene:PackedScene=load(custom_horse_path) if custom_horse else HORSES[variant]
 	visual = horse_scene.instantiate()
 	trunk.add_child(visual)
 	visual.rotation.y = PI
-	visual.scale = Vector3.ONE * 0.96
+	visual.scale = Vector3.ONE * 0.90
 	refine_horse_material(visual)
 	anim = find_animation(visual)
 	if anim:
@@ -102,7 +102,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 			seat_rest=horse_skeleton.get_bone_global_rest(seat_bone).origin
 	seat_height=[1.53,1.55,1.43,1.57][variant]
 	if custom_horse:
-		seat_height=1.49
+		seat_height=1.39
 	if variant!=1 and not ResourceLoader.exists("res://assets/custom/saddle.glb"):
 		ball(trunk,Vector3(0,seat_height-0.09,0.12),Vector3(0.52,0.10,0.52),leather)
 	rider=joint(trunk,Vector3(0,seat_height,0.10))
@@ -110,8 +110,8 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	human=rider_scene.instantiate()
 	rider.add_child(human)
 	human.rotation.y=PI
-	human.scale=Vector3.ONE*0.78
-	human.position=Vector3(0,-0.75,0)
+	human.scale=Vector3.ONE*0.85
+	human.position=Vector3(0,-0.78,0)
 	rider_anim=find_animation(human)
 	if rider_anim:
 		for an in rider_anim.get_animation_list():
@@ -133,8 +133,8 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		var handcraft:Node3D=saddle_scene.instantiate()
 		saddle.add_child(handcraft)
 		handcraft.rotation.y=-PI/2
-		handcraft.scale=Vector3(0.50,0.50,0.62)
-		handcraft.position=Vector3(0,-0.47,0.0)
+		handcraft.scale=Vector3(0.39,0.35,0.54)
+		handcraft.position=Vector3(0,-0.32,0.0)
 	else:
 		for side in [-1,1]:
 			var surf:=SurfaceTool.new()
@@ -219,6 +219,8 @@ func refine_horse_material(n:Node)->void:
 			if original is StandardMaterial3D:
 				var m:=original.duplicate() as StandardMaterial3D
 				m.metallic=0.0
+				if user_horse:
+					m.albedo_color=coat.lightened(0.38)
 				m.roughness=maxf(m.roughness,0.64)
 				n.set_surface_override_material(i,m)
 	for child in n.get_children():
@@ -279,7 +281,7 @@ func find_animation(n:Node)->AnimationPlayer:
 	return null
 
 func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_speed:float=0.0) -> void:
-	var intensity := clampf(speed/25.0,0.0,1.0)
+	var intensity := clampf(speed/15.0,0.0,1.0)
 	elapsed += delta*(2.0+speed*0.37)
 	var clip := "Idle" if speed < 0.8 else ("Walk" if speed<7 else ("Trot" if speed<14 else "Gallop"))
 	if airborne:
@@ -287,7 +289,7 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 	if anim:
 		if anim.current_animation != clip:
 			anim.play(clip,0.16)
-		anim.speed_scale = 1.0 if speed<0.8 or airborne else clampf(speed/22.0,0.7,1.6)
+		anim.speed_scale = 1.0 if speed<0.8 or airborne else clampf(speed/13.0,0.7,1.6)
 	trunk.position.y = absf(sin(elapsed))*0.04*intensity
 	trunk.rotation.z = lerpf(trunk.rotation.z,-turn*0.18,delta*7.0)
 	trunk.rotation.x = lerpf(trunk.rotation.x,clampf(vertical_speed*0.035,-0.28,0.28) if airborne else sin(elapsed)*0.02*intensity,clampf(delta*12,0,1))
@@ -299,7 +301,7 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 		if rider_clips.has(key):
 			if rider_anim.current_animation!=rider_clips[key]:
 				rider_anim.play(rider_clips[key],0.16)
-			rider_anim.speed_scale=clampf(speed/22.0,0.75,1.5) if key=="gallop" else 0.8
+			rider_anim.speed_scale=clampf(speed/13.0,0.75,1.5) if key=="gallop" else 0.8
 	if horse_skeleton and seat_bone>=0:
 		var shift:=horse_skeleton.get_bone_global_pose(seat_bone).origin-seat_rest
 		rider.position.y=seat_height+clampf(shift.y,-0.15,0.15)
