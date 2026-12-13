@@ -508,7 +508,7 @@ func build_course() -> void:
 		h.build(colors[i%colors.size()],RIDER_COLORS[(i+1)%4],i+1,i%4)
 		h.set_meta("d",-float(i/4)*2.8)
 		h.set_meta("current_v",0.0)
-		h.set_meta("x",float(i%4-2)*2.65+1.0)
+		h.set_meta("x",[-5.35,-2.75,2.75,5.35][i%4])
 		h.set_meta("v",11.4+track*0.55+float(i%5)*0.35)
 		h.set_meta("ai_skill",0.55+0.07*track+0.025*(i%5))
 		h.set_meta("ai_air",0.0)
@@ -1284,7 +1284,7 @@ func start()->void:
 	build_course()
 	state="race"
 	home.hide()
-	countdown=3
+	countdown=3.2
 	panel.hide()
 	for h in rivals:
 		h.show()
@@ -1293,6 +1293,8 @@ func start()->void:
 	pause_button.text="Ⅱ"
 	get_viewport().gui_release_focus()
 	notice.text="3"
+	notice.add_theme_color_override("font_color",Color("#f5d27a"))
+	notice.scale=Vector2.ONE*1.18
 	play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ  →"
 	menu_title.text="ХҮЛЭГ"
 	menu_title.hide()
@@ -1338,7 +1340,8 @@ func start_free_ride()->void:
 	place_camera(0.0,true)
 
 func place_camera(delta:float,instant:bool=false)->void:
-	var p:=player.position+Vector3(0,2.4-air,4.5)
+	var speed_factor:=clampf(speed/MAX_SPEED,0.0,1.0)
+	var p:=player.position+Vector3(-turn*0.72,2.45-air,4.9+speed_factor*0.35)
 	if state=="menu":
 		p=player.position+Vector3(-3.8,1.8,-3.4)
 	if instant:
@@ -1348,14 +1351,15 @@ func place_camera(delta:float,instant:bool=false)->void:
 	if state=="menu":
 		camera.look_at(player.position+Vector3(1.90,1.40,-1.75),Vector3.UP)
 	else:
-		camera.look_at(player.position+Vector3(0,1.5-air,-9.2),Vector3.UP)
-	camera.fov=lerpf(camera.fov,58.0 if state=="menu" else 64+speed*0.25,clampf(delta*4,0,1))
+		camera.look_at(player.position+Vector3(turn*0.30,1.48-air,-9.8),Vector3.UP)
+		camera.rotation.z=lerpf(camera.rotation.z,-turn*0.018,clampf(delta*4.5,0,1))
+	camera.fov=lerpf(camera.fov,58.0 if state=="menu" else 61+speed*0.52,clampf(delta*3.2,0,1))
 	if instant and state=="menu":
 		camera.fov=58
 
 func position_horses(delta:float,turn:float)->void:
 	player.position=Vector3(curve(distance)+lateral,height(distance)+0.12+air,-distance)
-	player.rotation.y=-atan2(curve(distance+2)-curve(distance),2.0)-turn*0.13
+	player.rotation.y=-atan2(curve(distance+2)-curve(distance),2.0)-turn*0.17
 	player.animate(delta,speed,air>0,turn,vert)
 	for h in rivals:
 		h.visible=state!="menu" and not free_ride
@@ -1507,7 +1511,18 @@ func rival_step(h:Node3D,dt:float)->void:
 func race_step(delta:float)->void:
 	if countdown>0:
 		countdown-=delta
-		notice.text=str(ceili(countdown)) if countdown>0 else "ЯВ!"
+		if countdown>2.2:
+			notice.text="3"
+		elif countdown>1.2:
+			notice.text="2"
+		elif countdown>0.2:
+			notice.text="1"
+		else:
+			notice.text="ЯВ!"
+		notice.scale=Vector2.ONE*(1.0+maxf(0.0,0.2-fposmod(countdown,1.0))*0.55)
+		if countdown<=0:
+			notice.text=""
+			notice.scale=Vector2.ONE
 		return
 	clock+=delta
 	var turn:=float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
@@ -1522,6 +1537,9 @@ func race_step(delta:float)->void:
 		target=4.0
 	speed=move_toward(speed,minf(target,MAX_SPEED),delta*(2.2 if target>speed else 3.8))
 	energy=clampf(energy+delta*(-10.0 if boost else (2.8 if horse_variant==1 and not online else 2.0)),0,100)
+	if boost and speed>10.5:
+		notice.text="ЭРЧ ХҮЧ!"
+		toast_time=maxf(toast_time,0.18)
 	lateral=clampf(lateral+turn*delta*(2.5+speed*0.10),-7,7)
 	if absf(lateral)>6.6:
 		speed*=1-delta
