@@ -37,6 +37,9 @@ var coat: Color
 var saddle_visual:Node3D
 var equipment_ornaments:Node3D
 var horse_color_index:=0
+var unique_horse:=false
+static var horse_asset_cache:Dictionary={}
+static var horse_variant_meta:Dictionary={}
 var body_material: StandardMaterial3D
 var dark: StandardMaterial3D
 var hoof: StandardMaterial3D
@@ -92,10 +95,30 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	var custom_horse:=ResourceLoader.exists(custom_horse_path)
 	user_horse=custom_horse
 	var horse_scene:PackedScene=load(custom_horse_path) if custom_horse else HORSES[variant]
+	var unique_path:="res://assets/custom/horse_variant_%d.glb"%horse_color_index
+	if horse_color_index>0 and FileAccess.file_exists(unique_path):
+		if not horse_asset_cache.has(horse_color_index):
+			var doc:=GLTFDocument.new()
+			var gs:=GLTFState.new()
+			if doc.append_from_buffer(FileAccess.get_file_as_bytes(unique_path),"",gs)==OK:
+				var node:=doc.generate_scene(gs)
+				var scene:=PackedScene.new()
+				scene.pack(node)
+				node.free()
+				horse_asset_cache[horse_color_index]=scene
+		if horse_asset_cache.has(horse_color_index):
+			horse_scene=horse_asset_cache[horse_color_index]
+			user_horse=true
+			unique_horse=true
+			if horse_variant_meta.is_empty() and FileAccess.file_exists("res://assets/custom/horse_variants.json"):
+				horse_variant_meta=JSON.parse_string(FileAccess.get_file_as_string("res://assets/custom/horse_variants.json"))
 	visual = horse_scene.instantiate()
 	trunk.add_child(visual)
 	visual.rotation.y = PI
 	visual.scale = Vector3(1.35/0.96,1.35/1.50,1.35/1.33) if user_horse else Vector3.ONE * 0.90
+	if unique_horse and horse_variant_meta.has(str(horse_color_index)):
+		var a:Array=horse_variant_meta[str(horse_color_index)].scale
+		visual.scale=Vector3(float(a[0]),float(a[1]),float(a[2]))
 	refine_horse_material(visual)
 	anim = find_animation(visual)
 	if anim:
@@ -114,6 +137,8 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	seat_height=[1.53,1.55,1.43,1.57][variant]
 	if custom_horse:
 		seat_height=1.70
+	if unique_horse and horse_variant_meta.has(str(horse_color_index)):
+		seat_height=float(horse_variant_meta[str(horse_color_index)].seat)
 	if variant!=1 and not ResourceLoader.exists("res://assets/custom/saddle.glb"):
 		ball(trunk,Vector3(0,seat_height-0.09,0.12),Vector3(0.52,0.10,0.52),leather)
 	mount=joint(trunk,Vector3(0,seat_height,mount_z))
@@ -252,7 +277,7 @@ func refine_horse_material(n:Node)->void:
 		for i in range(n.mesh.get_surface_count()):
 			var original:Material=n.mesh.surface_get_material(i)
 			if original is StandardMaterial3D:
-				if user_horse and original.albedo_texture:
+				if user_horse and not unique_horse and original.albedo_texture:
 					var shader:=ShaderMaterial.new()
 					shader.shader=preload("res://horse_coat.gdshader")
 					shader.set_shader_parameter("coat_tex",original.albedo_texture)

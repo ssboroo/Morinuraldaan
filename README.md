@@ -119,3 +119,12 @@ This is a vertical-slice draft, not a claim of a finished AAA production.
 - Five coat appearances currently share the existing custom rigged horse geometry; the five separately generated horse reference images are not separate GLB meshes until those models are supplied and rigged.
 - V12 save file retains prior records and adds stable sections. Tests: --stable-test covers purchase/ownership, XP, wallet, per-horse independence, save/readback and menu navigation. Existing regression tests retained.
 - Windows x64 standalone: Khuleg-Stable-Edition-V13.exe; native Windows visual/GPU verification remains outstanding.
+
+## V14 — Emerald Gold Edition
+
+- Four distinct newly supplied horse geometries (chestnut, dun, palomino, black) join the original bay. Original rig's six animation clips and skin hierarchy transferred via nearest-neighbor weights, with per-model inverse bind-space proportion correction and saddle seat height. New source coats retained. No duplicated archive imported twice.
+- Fifth unique upload is a detailed river ford mesh; animated translucent water, terrain depression, road openings and splash particles integrated. Procedural blue/gold energy medallion replaces the previous rectangular pickup.
+- Reference-inspired HUD uses centered semicircle speed gauge and green stamina, rank, time, course progress, actual route map, pickup counters and dynamic obstacle warning. Six-second starting sequence includes idle horse animations and camera transition to chase view. Main menu uses live 3D horse and scenery with emerald/gold overlay, not a baked screenshot.
+- V13 stable, gear, training, profile, V12 weather/audio and direct-IP multiplayer retained.
+- V14 asset archive contains all private optimized GLBs and per-horse metadata (copy into project root); actual new gear GLBs were not among these supplied archives. Original raw user assets remain private, not committed.
+- Windows x64: Khuleg-Emerald-Gold-V14.exe. Automated tests cover five animated horse meshes, rider pelvis, river, scale, physics, progression and menu. Native Windows rendering and GPU FPS still require verification; this is an AAA-inspired playable draft, not a completed AAA product.

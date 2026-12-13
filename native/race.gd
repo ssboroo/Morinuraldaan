@@ -21,6 +21,10 @@ var rank_flash:=0.0
 var peak_speed:=0.0
 var crashes:=0
 var quality_mode:=1
+var river_centers:Array[float]=[]
+var splash:GPUParticles3D
+var boost_count:=0
+var menu_motion:=0.0
 const RIDER_NAMES=["ТҮМЭН · ХӨХ","САРУУЛ · УЛААН","БААТАР · НОГООН","АЛТАН · ШАРГАЛ"]
 const RIDER_COLORS=[Color("#124990"),Color("#a62229"),Color("#165f36"),Color("#b77321")]
 var rider_variant:=0
@@ -396,6 +400,9 @@ func build_course() -> void:
 	remote_snapshots.clear()
 	obstacles.clear()
 	rng.seed=4829+track*719+(race_attempt*227 if not online else race_id*227)
+	river_centers.clear()
+	for rd in range(65,int(LENGTHS[track])-60,32-track*3):
+		if (int(rd/23)+(race_attempt if not online else race_id)%8)%8==3:river_centers.append(float(rd))
 	apply_weather()
 	var ground_colors: Array[Color]=[Color("#74894d"),Color("#b39a66"),Color("#b7d0dc"),Color("#74894d"),Color("#718090")]
 	var road_colors: Array[Color]=[Color("#c1a477"),Color("#d4b389"),Color("#a9b9c5"),Color("#c6a077"),Color("#626b73")]
@@ -417,17 +424,20 @@ func build_course() -> void:
 		var b:=a+3.0
 		var h_a:=height(a)
 		var h_b:=height(b)
+		var depression_a:=0.35*river_factor(a)
+		var depression_b:=0.35*river_factor(b)
 		for j in range(-28,28):
 			var x:=float(j)*5.0
 			var x2:=x+5.0
-			var v0:=Vector3(x,h_a+land_height(x-curve(a),a),-a)
-			var v1:=Vector3(x2,h_a+land_height(x2-curve(a),a),-a)
-			var v2:=Vector3(x,h_b+land_height(x-curve(b),b),-b)
-			var v3:=Vector3(x2,h_b+land_height(x2-curve(b),b),-b)
+			var v0:=Vector3(x,h_a+land_height(x-curve(a),a)-depression_a,-a)
+			var v1:=Vector3(x2,h_a+land_height(x2-curve(a),a)-depression_a,-a)
+			var v2:=Vector3(x,h_b+land_height(x-curve(b),b)-depression_b,-b)
+			var v3:=Vector3(x2,h_b+land_height(x2-curve(b),b)-depression_b,-b)
 			st.set_color(ground_colors[track].lightened(0.08*sin(a*0.06+j)))
 			for v in [v0,v2,v1,v1,v2,v3]:
 				st.set_uv(Vector2(v.x,v.z)/2.0)
 				st.add_vertex(v)
+		if river_factor((a+b)*0.5)>0.25:continue
 		var c1:=curve(a)
 		var c2:=curve(b)
 		for v in [Vector3(c1-7.4,h_a+0.11,-a),Vector3(c2-7.4,h_b+0.11,-b),Vector3(c1+7.4,h_a+0.11,-a),Vector3(c1+7.4,h_a+0.11,-a),Vector3(c2-7.4,h_b+0.11,-b),Vector3(c2+7.4,h_b+0.11,-b)]:
@@ -497,14 +507,14 @@ func build_course() -> void:
 			var n:=real_log(p-Vector3(0,0.26,0),section==5)
 			obstacles.append({"d":float(d),"x":0.0,"kind":"log","node":n,"used":false,"width":8.0})
 		elif section==3:
-			var n:=box(course,Vector3(curve(d),height(d)+0.15,-d),Vector3(14.6,0.10,4.3),water)
+			var n:=build_river(float(d),water)
 			obstacles.append({"d":float(d),"x":0.0,"kind":"water","node":n,"used":false,"width":8.0})
 		elif section==6:
 			var n:=real_rock(Vector3(curve(d),height(d),-d),Vector3(2.85,1.45,2.0))
 			obstacles.append({"d":float(d),"x":0.0,"kind":"moving","node":n,"used":false,"width":1.7})
 		else:
 			var x:=rng.randf_range(-5.4,5.4)
-			var n:=box(course,Vector3(curve(d)+x,height(d)+0.1,-d),Vector3(1.6,0.17,2),mat(Color("#42bba4")))
+			var n:=build_boost(Vector3(curve(d)+x,height(d)+0.65,-d))
 			obstacles.append({"d":float(d),"x":x,"kind":"boost","node":n,"used":false,"width":1.05})
 		for i in range(2):
 			var td:=float(d+7+i*4)
@@ -592,6 +602,7 @@ func build_course() -> void:
 	particle.emitting=false
 	player.add_child(particle)
 	dust=particle
+	create_splash()
 	distance=0
 	lateral=0
 	air=0
@@ -605,6 +616,7 @@ func build_course() -> void:
 	jump_buffer=0
 	jump_held=false
 	jumps_cleared=0
+	boost_count=0
 	crashes=0
 	peak_speed=0
 	strafe_velocity=0
@@ -1156,9 +1168,10 @@ func build_gold_home(root:Control)->void:
 	elif ResourceLoader.exists("res://gold_menu.jpg"):
 		home_bg.texture=load("res://gold_menu.jpg")
 	home.add_child(home_bg)
+	home_bg.hide() # live 3D horse and terrain behind the menu
 	var fade:=TextureRect.new()
 	var g:=Gradient.new()
-	g.colors=PackedColorArray([Color(0.025,0.019,0.014,0.91),Color(0.03,0.025,0.02,0.6),Color(0,0,0,0)])
+	g.colors=PackedColorArray([Color(0.012,0.045,0.025,0.97),Color(0.015,0.06,0.035,0.75),Color(0,0,0,0)])
 	g.offsets=PackedFloat32Array([0,0.26,0.6])
 	var gt:=GradientTexture2D.new()
 	gt.gradient=g
@@ -1216,7 +1229,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="CINEMATIC GOLD  /  V13"
+	edition.text="EMERALD GOLD  /  V14"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1363,7 +1376,9 @@ func start()->void:
 	build_course()
 	state="race"
 	home.hide()
-	countdown=3
+	countdown=6
+	game_hud.start_count=countdown
+	game_hud.race_name=NAMES[track]
 	panel.hide()
 	for h in rivals:
 		h.show()
@@ -1371,7 +1386,7 @@ func start()->void:
 	pause_button.visible=not online
 	pause_button.text="Ⅱ"
 	get_viewport().gui_release_focus()
-	notice.text="3"
+	notice.text=""
 	play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ  →"
 	menu_title.text="ХҮЛЭГ"
 	menu_title.hide()
@@ -1382,7 +1397,10 @@ func place_camera(delta:float,instant:bool=false)->void:
 	var elevations:=[2.65,3.6,1.95]
 	var p:=player.position+Vector3(-strafe_velocity*0.055,elevations[camera_style]-air,distances[camera_style]+speed*0.055)
 	if state=="menu":
-		p=player.position+Vector3(-3.8,1.8,-3.4)
+		p=player.position+Vector3(-4.2+sin(menu_motion*0.35)*0.25,1.9,-3.5)
+	elif state=="race" and countdown>0:
+		var t:=clampf((6.0-countdown)/6.0,0,1)
+		p=player.position+Vector3(6.0,2.2,-7.0).lerp(Vector3(0,2.65,4.9),smoothstep(0.30,1.0,t))
 	if instant:
 		camera.position=p
 	else:
@@ -1390,7 +1408,9 @@ func place_camera(delta:float,instant:bool=false)->void:
 	if state=="menu":
 		camera.look_at(player.position+Vector3(1.90,1.40,-1.75),Vector3.UP)
 	else:
-		camera.look_at(player.position+Vector3(strafe_velocity*0.16,1.5-air,-9.2),Vector3.UP)
+		var focus:=Vector3(strafe_velocity*0.16,1.5-air,-9.2)
+		if countdown>0:focus=Vector3(-1.2,1.5,0).lerp(focus,smoothstep(0.35,1.0,clampf((6-countdown)/6,0,1)))
+		camera.look_at(player.position+focus,Vector3.UP)
 		if camera_impact>0.01:
 			camera.position+=Vector3(sin(clock*59),cos(clock*43),0)*camera_impact*0.04
 	camera.fov=lerpf(camera.fov,58.0 if state=="menu" else 62+speed*0.43,clampf(delta*4,0,1))
@@ -1450,7 +1470,9 @@ func _process(delta:float)->void:
 			else:
 				_submit_snapshot.rpc_id(1,race_id,distance,lateral,air,speed,state=="result",horse_variant,rider_variant)
 		update_remote(delta)
-	if state=="menu" and menu_section=="horse" and is_instance_valid(player):player.animate(delta,0,false,0)
+	if state=="menu" and is_instance_valid(player):
+		menu_motion+=delta
+		player.animate(delta,0,false,0)
 	place_camera(delta)
 	camera_impact=move_toward(camera_impact,0.0,delta*5)
 	if is_instance_valid(weather_fx):
@@ -1458,7 +1480,7 @@ func _process(delta:float)->void:
 		weather_fx.emitting=state=="race" and track in [2,3]
 	if is_instance_valid(sound):sound.update(delta,speed,air,track,state=="race" and countdown<=0)
 	for o in obstacles:
-		if o.kind=="coin" and not o.used and absf(o.d-distance)<100:
+		if o.kind in ["coin","boost"] and not o.used and absf(o.d-distance)<100:
 			o.node.rotate_y(delta*2)
 
 # Each AI horse sees the same hazards and has independent collision, energy,
@@ -1556,12 +1578,15 @@ func rival_step(h:Node3D,dt:float)->void:
 func race_step(delta:float)->void:
 	if countdown>0:
 		countdown-=delta
+		game_hud.start_count=maxf(0,countdown)
+		position_horses(delta,0.0)
 		var current:=maxi(0,ceili(countdown))
-		if current<last_count:
+		if current<=3 and current<last_count:
 			sound.effect("go" if current==0 else "count",-8)
 			last_count=current
-		notice.text=str(current) if countdown>0 else "ЯВ!"
+		notice.text="" if countdown>0 else "ЯВ!"
 		return
+	game_hud.start_count=0
 	clock+=delta
 	var turn:=float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
 	var boost:=Input.is_physical_key_pressed(KEY_SHIFT) and energy>1
@@ -1626,6 +1651,7 @@ func race_step(delta:float)->void:
 			energy=minf(100,energy+38)
 			speed=minf(speed+1.0,MAX_SPEED)
 			notice.text="ЭРЧ ХҮЧ!"
+			boost_count+=1
 			sound.effect("pickup",-7,0.77)
 		elif maxf(prev_air,air)<(0.45 if o.kind=="water" else (0.65 if o.kind=="log" else 1.30)):
 			speed*=0.27
@@ -1652,7 +1678,9 @@ func race_step(delta:float)->void:
 			if float(remote_snapshots[id].d)>distance:
 				rank+=1
 	position_horses(delta,turn)
-	dust.emitting=speed>10 and air<0.05
+	var wet:=river_factor(distance)>0.55 and air<0.20
+	dust.emitting=speed>10 and air<0.05 and not wet
+	if is_instance_valid(splash):splash.emitting=wet and speed>1.0
 	toast_time-=delta
 	if toast_time<=0 and clock>0.8:
 		notice.text=""
@@ -1669,6 +1697,7 @@ func race_step(delta:float)->void:
 	game_hud.speed=speed
 	game_hud.energy=energy
 	game_hud.tokens=score
+	game_hud.boost_count=boost_count
 	game_hud.jumping=air>0.03
 	game_hud.race_name=NAMES[track]
 	game_hud.online=online
@@ -1685,9 +1714,10 @@ func race_step(delta:float)->void:
 	progress_bar.value=clampf(distance/LENGTHS[track]*100,0,100)
 	fuel_bar.value=energy
 	difficulty_hint.text=""
+	game_hud.warning=""
 	for o in obstacles:
 		if o.d>distance+5 and o.d<distance+45 and o.kind in ["rock","moving","log","water"]:
-			difficulty_hint.text=("ҮСРЭХ!" if o.kind in ["log","water"] else "СААД ТОЙР!")+"   %d м"%roundi(o.d-distance)
+			game_hud.warning=("ҮСРЭХ" if o.kind=="log" else ("ГОЛЫН ГАРЦ" if o.kind=="water" else "СААД ТОЙР"))+"  —  %d м"%roundi(o.d-distance)
 			break
 	if distance>=LENGTHS[track]:
 		state="result"
@@ -2099,3 +2129,78 @@ func equip_gear(slot:int)->void:
 	if is_instance_valid(player):player.apply_equipment(profile.stable.horse(horse_variant).equipped)
 	sound.effect("pickup",-10)
 	refresh_stable()
+
+func river_factor(d:float)->float:
+	var factor:=0.0
+	for center in river_centers:
+		factor=maxf(factor,1.0-smoothstep(2.2,7.5,absf(d-center)))
+	return factor
+
+func build_river(d:float,water:Material)->Node3D:
+	var group:=Node3D.new()
+	course.add_child(group)
+	var prefab:=custom_scene("river_ford")
+	if prefab:
+		var ford:Node3D=prefab.instantiate()
+		group.add_child(ford)
+		var b:=Scale.bounds(ford)
+		var k:=19.5/maxf(b.size.x,0.01)
+		Scale.fit(ford,Vector3(curve(d),height(d)-b.size.y*k+0.20,-d),Vector3(19.5,0,0),0,0)
+		set_model_range(ford,180.0)
+	var surface:=PlaneMesh.new()
+	surface.size=Vector2(19.5,4.8)
+	mesh_node(group,surface,Vector3(curve(d),height(d)+0.045,-d),water)
+	return group
+
+func build_boost(p:Vector3)->Node3D:
+	var group:=Node3D.new()
+	course.add_child(group)
+	group.position=p
+	var rim:=mat(Color("#d8ad54"),0.27)
+	rim.metallic=0.8
+	var blue:=mat(Color("#175593"),0.24)
+	blue.metallic=0.3
+	var disk:=CylinderMesh.new()
+	disk.top_radius=0.23
+	disk.bottom_radius=0.23
+	disk.height=0.065
+	var face:=mesh_node(group,disk,Vector3.ZERO,blue)
+	face.rotation.x=PI/2
+	var ring:=TorusMesh.new()
+	ring.inner_radius=0.205
+	ring.outer_radius=0.245
+	var edge:=mesh_node(group,ring,Vector3.ZERO,rim)
+	edge.rotation.x=PI/2
+	var mark:=Label3D.new()
+	mark.text="◆"
+	mark.font_size=80
+	mark.pixel_size=0.005
+	mark.modulate=Color("#ffe7a3")
+	mark.position.z=0.04
+	group.add_child(mark)
+	set_model_range(group,90)
+	return group
+
+func create_splash()->void:
+	splash=GPUParticles3D.new()
+	player.add_child(splash)
+	splash.amount=90
+	splash.lifetime=0.48
+	splash.position=Vector3(0,0.12,0.3)
+	var pm:=ParticleProcessMaterial.new()
+	pm.direction=Vector3(0,0.92,0.45)
+	pm.spread=65
+	pm.initial_velocity_min=2.0
+	pm.initial_velocity_max=5.0
+	pm.gravity=Vector3(0,-9.81,0)
+	pm.scale_min=0.45
+	pm.scale_max=1.1
+	splash.process_material=pm
+	var bead:=SphereMesh.new()
+	bead.radius=0.035
+	bead.height=0.07
+	var m:=mat(Color(0.75,0.91,1,0.70),0.12)
+	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	bead.material=m
+	splash.draw_pass_1=bead
+	splash.emitting=false
