@@ -1617,8 +1617,7 @@ func start_free_ride()->void:
 		if is_instance_valid(o.node):
 			o.node.hide()
 	state="race"
-	if race_audio and not race_audio.playing:
-		race_audio.play()
+	start_race_audio()
 	countdown=0.0
 	clock=0.0
 	distance=0.0
