@@ -104,6 +104,7 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 
 - Preserves the V11 horse/rider proportions, saddle clearance, career progress, courses, and multiplayer implementation; V12 work is isolated on the `v12/optimized-foundation` branch.
 - Balanced rendering defaults for wider Windows GPU compatibility: 2048 directional shadow map (down from 4096), anisotropic filtering level 2, 60 FPS cap, VSync enabled, and a 60 Hz physics tick.
+- In-game Settings now offers persistent Low / Optimized / High presets. Low disables directional shadows and caps at 45 FPS; Optimized uses 2048 shadow resolution and a 60 FPS cap; High uses 4096 shadows and a 120 FPS cap. Camera visibility distance is adjusted per preset. The chosen preset is saved locally in `user://settings.cfg`.
 - Keeps the existing Godot Compatibility renderer and 1280×720 baseline. These are conservative defaults, not a claim of a measured FPS gain; actual frame-time profiling on target Windows hardware is still required.
-- Windows CI now runs the full existing regression set before export: `--smoke-test`, `--jump-test`, `--ai-test`, `--ui-test`, and `--scale-test`.
+- Windows CI now runs the full existing regression set before export: `--smoke-test`, `--jump-test`, `--ai-test`, `--ui-test`, and `--scale-test`, `--quality-test`.
 - Windows x64 artifact: `Khuleg-Windows-x64` from the GitHub Actions run. The artifact is published only if every test and export step succeeds.
