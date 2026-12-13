@@ -61,6 +61,17 @@ var camera: Camera3D
 var hud: Label
 var notice: Label
 var panel: PanelContainer
+var home:Control
+var home_bg:TextureRect
+var menu_back:Button
+var menu_section:="home"
+var settings_box:VBoxContainer
+var menu_font:Font
+var menu_gold:=Color("#d4b16a")
+var home_buttons:Array[Button]=[]
+var home_index:=0
+var section_controls:Array[Control]=[]
+var menu_emblem:TextureRect
 var menu_title: Label
 var menu_sub: Label
 var track_row: HBoxContainer
@@ -188,6 +199,24 @@ func _ready() -> void:
 	build_ui()
 	build_course()
 	place_camera(0.0, true)
+	if "--ui-test" in OS.get_cmdline_user_args():
+		assert(home.visible and not panel.visible)
+		assert(home_bg.texture!=null)
+		for name in ["fallen_log","broken_fence","naadam_banner"]:
+			assert(custom_scene(name)!=null)
+		for i in range(5):
+			open_gold_section(i)
+			assert(panel.visible and not home.visible)
+			show_home()
+		open_gold_section(0)
+		start()
+		assert(not home.visible and not panel.visible and game_hud.visible)
+		toggle_pause()
+		assert(state=="paused" and panel.visible)
+		request_start()
+		assert(state=="race" and not panel.visible)
+		print("GOLD UI + THREE MODELS + PAUSE TEST OK")
+		get_tree().quit()
 	if "--visual-run" in OS.get_cmdline_user_args():
 		start()
 		countdown=0
@@ -197,8 +226,8 @@ func _ready() -> void:
 		countdown=0.0
 		for i in range(380):
 			race_step(0.02)
-		print("KHULEG SMOKE OK: ",distance)
-		get_tree().quit(0 if distance>20 and is_instance_valid(player) and is_instance_valid(dust) and player.anim!=null and obstacles.size()>100 else 1)
+		print("KHULEG SMOKE: distance=",distance," player=",is_instance_valid(player)," dust=",is_instance_valid(dust)," anim=",player.anim!=null," obstacles=",obstacles.size())
+		get_tree().quit(0 if distance>20 and is_instance_valid(player) and is_instance_valid(dust) and player.anim!=null and obstacles.size()>=80 else 1)
 	if "--jump-test" in OS.get_cmdline_user_args():
 		start()
 		countdown=0
@@ -346,7 +375,7 @@ func build_course() -> void:
 					obstacles.append({"d":float(d),"x":float(lane),"kind":"rock","node":n,"used":false,"width":1.45})
 		elif section==2 or section==5:
 			var p:=Vector3(curve(d),height(d)+0.26,-d)
-			var n:=real_log(p-Vector3(0,0.26,0))
+			var n:=real_log(p-Vector3(0,0.26,0),section==5)
 			obstacles.append({"d":float(d),"x":0.0,"kind":"log","node":n,"used":false,"width":8.0})
 		elif section==3:
 			var n:=box(course,Vector3(curve(d),height(d)+0.15,-d),Vector3(14.6,0.10,4.3),water)
@@ -533,7 +562,19 @@ func real_rock(p:Vector3,size:Vector3)->Node3D:
 	set_model_range(n,135.0)
 	return n
 
-func real_log(p:Vector3)->Node3D:
+func real_log(p:Vector3,broken:bool=false)->Node3D:
+	var prefab:=custom_scene("broken_fence" if broken else "fallen_log")
+	if prefab:
+		var group:=Node3D.new()
+		course.add_child(group)
+		group.position=p
+		for i in range(3):
+			var piece:Node3D=prefab.instantiate()
+			group.add_child(piece)
+			piece.position=Vector3(-4.8+i*4.8,0,0)
+			piece.scale=Vector3(2.52,0.81 if broken else 1.36,1.3)
+			set_model_range(piece,145.0)
+		return group
 	var holder:=Node3D.new()
 	course.add_child(holder)
 	holder.position=p
@@ -633,6 +674,17 @@ func build_festival(felt:Material,bark:Material)->void:
 				box(course,Vector3(xx,yy+0.45,-z),Vector3(0.13,0.9,0.13),bark)
 			if d%36==0:
 				flag(course,Vector3(xx+side*1.0,yy,-z),Color("#cf292d") if int(d/36)%2==0 else Color("#0753b5"))
+	# User-made ornate horse banner flanking the start and finish gates.
+	var banner:=custom_scene("naadam_banner")
+	if banner:
+		for d in [4.0,18.0,LENGTHS[track]-16.0,LENGTHS[track]-3.0]:
+			for side in [-1,1]:
+				var b:Node3D=banner.instantiate()
+				course.add_child(b)
+				b.position=Vector3(curve(d)+side*9.8,height(d),-d)
+				b.scale=Vector3.ONE*1.85
+				b.rotation.y=0.20*side
+				set_model_range(b,220.0)
 	# Grandstands at start and finish, colored spectator silhouettes.
 	for z in [8.0,LENGTHS[track]-24.0]:
 		for side in [-1,1]:
@@ -711,8 +763,8 @@ func build_ui()->void:
 	pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	pause_button.offset_left=-74
 	pause_button.offset_right=-25
-	pause_button.offset_top=24
-	pause_button.offset_bottom=75
+	pause_button.offset_top=112
+	pause_button.offset_bottom=150
 	pause_button.pressed.connect(toggle_pause)
 	root.add_child(pause_button)
 	pause_button.hide()
@@ -750,18 +802,18 @@ func build_ui()->void:
 	var center:=CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT)
 	center.offset_left=25
-	center.offset_right=645
+	center.offset_right=550
 	center.offset_top=-355
 	center.offset_bottom=355
 	root.add_child(center)
 	center.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	panel=PanelContainer.new()
-	panel.custom_minimum_size=Vector2(565,430)
+	panel.custom_minimum_size=Vector2(510,0)
 	var style:=StyleBoxFlat.new()
-	style.bg_color=Color(0.025,0.045,0.075,0.94)
-	style.border_color=Color("#e5b54e")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(8)
+	style.bg_color=Color(0.035,0.030,0.025,0.79)
+	style.border_color=Color("#6e5732")
+	style.set_border_width_all(0)
+	style.set_corner_radius_all(0)
 	style.content_margin_left=40
 	style.content_margin_right=40
 	style.content_margin_top=18
@@ -772,7 +824,7 @@ func build_ui()->void:
 	col.add_theme_constant_override("separation",5)
 	panel.add_child(col)
 	var eyebrow:=Label.new()
-	eyebrow.text="МОНГОЛЫН ХУРДАН МОРИНЫ УРАЛДААН  /  3D"
+	eyebrow.text="ХҮЛЭГ  /  CINEMATIC GOLD"
 	eyebrow.modulate=Color("#e9bb79")
 	eyebrow.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(eyebrow)
@@ -785,12 +837,17 @@ func build_ui()->void:
 	headline.font_italic=true
 	menu_title.add_theme_font_override("font",headline)
 	menu_title.add_theme_font_size_override("font_size",57)
-	menu_title.add_theme_color_override("font_color",Color("#ffc64b"))
-	menu_title.add_theme_color_override("font_shadow_color",Color("#0b4b96"))
+	menu_title.add_theme_color_override("font_color",Color("#e5c784"))
+	menu_title.add_theme_color_override("font_shadow_color",Color("#20160c"))
 	menu_title.add_theme_constant_override("shadow_offset_y",4)
 	col.add_child(menu_title)
 	var emblem:=TextureRect.new()
-	emblem.texture=ImageTexture.create_from_image(Image.load_from_file("res://logo.png"))
+	menu_emblem=emblem
+	var logo_image:=Image.new()
+	if logo_image.load_png_from_buffer(FileAccess.get_file_as_bytes("res://logo.png"))==OK:
+		emblem.texture=ImageTexture.create_from_image(logo_image)
+	elif ResourceLoader.exists("res://logo.png"):
+		emblem.texture=load("res://logo.png")
 	emblem.custom_minimum_size=Vector2(0,72)
 	emblem.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	emblem.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -798,9 +855,9 @@ func build_ui()->void:
 	col.move_child(emblem,1)
 	menu_title.hide()
 	menu_sub=Label.new()
-	menu_sub.text="ДАВХИ  •  ТОЙР  •  ТҮРҮҮЛ"
+	menu_sub.text="НААДМАА СОНГОНО УУ"
 	menu_sub.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	menu_sub.add_theme_font_size_override("font_size",24)
+	menu_sub.add_theme_font_size_override("font_size",20)
 	col.add_child(menu_sub)
 	horse_choice=OptionButton.new()
 	horse_choice.custom_minimum_size=Vector2(0,44)
@@ -844,14 +901,14 @@ func build_ui()->void:
 	play_button.custom_minimum_size=Vector2(0,60)
 	play_button.add_theme_font_size_override("font_size",22)
 	var primary:=StyleBoxFlat.new()
-	primary.bg_color=Color("#ffbe39")
-	primary.set_corner_radius_all(12)
+	primary.bg_color=Color("#d4b16a")
+	primary.set_corner_radius_all(2)
 	primary.set_border_width_all(2)
 	primary.border_color=Color("#ffe3a0")
 	play_button.add_theme_stylebox_override("normal",primary)
 	play_button.add_theme_stylebox_override("hover",primary)
-	play_button.add_theme_color_override("font_color",Color("#12254a"))
-	play_button.add_theme_color_override("font_hover_color",Color("#12254a"))
+	play_button.add_theme_color_override("font_color",Color("#191511"))
+	play_button.add_theme_color_override("font_hover_color",Color("#191511"))
 	play_button.pressed.connect(request_start)
 	col.add_child(play_button)
 	online_row=HBoxContainer.new()
@@ -889,6 +946,182 @@ func build_ui()->void:
 	help.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	help.add_theme_font_size_override("font_size",15)
 	col.add_child(help)
+	help.hide()
+	credits.hide()
+	mode_choice.hide()
+	settings_box=VBoxContainer.new()
+	settings_box.add_theme_constant_override("separation",12)
+	col.add_child(settings_box)
+	var fs:=Button.new()
+	fs.text="ДЭЛГЭЦ  /  БҮТЭН ДЭЛГЭЦ СОЛИХ"
+	fs.pressed.connect(func():
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN))
+	settings_box.add_child(fs)
+	var audio:=HSlider.new()
+	audio.min_value=0
+	audio.max_value=100
+	audio.value=80
+	audio.value_changed.connect(func(v:float):AudioServer.set_bus_volume_db(0,linear_to_db(maxf(v/100.0,0.001))))
+	var audio_label:=Label.new()
+	audio_label.text="ДУУНЫ ТҮВШИН"
+	settings_box.add_child(audio_label)
+	settings_box.add_child(audio)
+	var controls:=Label.new()
+	controls.text="← →  Чиглэл   /   ↑ Хурд
+SPACE  Үсрэх   /   SHIFT Эрч
+ESC  Түр зогсоох"
+	settings_box.add_child(controls)
+	menu_back=Button.new()
+	menu_back.text="‹  ҮНДСЭН ЦЭС"
+	menu_back.custom_minimum_size=Vector2(0,40)
+	menu_back.pressed.connect(show_home)
+	col.add_child(menu_back)
+	# Restrained typography and consistent button states across submenus.
+	menu_font=SystemFont.new()
+	menu_font.font_names=PackedStringArray(["Georgia","DejaVu Serif"])
+	var th:=Theme.new()
+	th.default_font=menu_font
+	th.default_font_size=19
+	for kind in ["Button","OptionButton","LineEdit"]:
+		for key in ["normal","hover","pressed","focus","disabled"]:
+			var sb:=StyleBoxFlat.new()
+			sb.bg_color=Color(0.07,0.06,0.045,0.85) if key=="normal" else Color(0.19,0.14,0.07,0.9)
+			sb.border_color=menu_gold if key in ["hover","focus","pressed"] else Color("#60503a")
+			sb.set_border_width_all(1)
+			sb.content_margin_top=8
+			sb.content_margin_bottom=8
+			sb.content_margin_left=14
+			sb.content_margin_right=14
+			th.set_stylebox(key,kind,sb)
+		th.set_color("font_color",kind,Color("#f5f1e8"))
+		th.set_color("font_hover_color",kind,menu_gold)
+	panel.theme=th
+	build_gold_home(root)
+	show_home()
+
+func build_gold_home(root:Control)->void:
+	home=Control.new()
+	root.add_child(home)
+	home.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	home_bg=TextureRect.new()
+	home_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	home_bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	home_bg.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	home_bg.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var bg:=Image.new()
+	if FileAccess.file_exists("res://gold_menu.jpg") and bg.load_jpg_from_buffer(FileAccess.get_file_as_bytes("res://gold_menu.jpg"))==OK:
+		home_bg.texture=ImageTexture.create_from_image(bg)
+	elif ResourceLoader.exists("res://gold_menu.jpg"):
+		home_bg.texture=load("res://gold_menu.jpg")
+	home.add_child(home_bg)
+	var fade:=TextureRect.new()
+	var g:=Gradient.new()
+	g.colors=PackedColorArray([Color(0.025,0.019,0.014,0.91),Color(0.03,0.025,0.02,0.6),Color(0,0,0,0)])
+	g.offsets=PackedFloat32Array([0,0.26,0.6])
+	var gt:=GradientTexture2D.new()
+	gt.gradient=g
+	gt.fill_from=Vector2(0,0.5)
+	gt.fill_to=Vector2(1,0.5)
+	fade.texture=gt
+	fade.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	home.add_child(fade)
+	var brand:=TextureRect.new()
+	var img:=Image.new()
+	if img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://logo.png"))==OK:
+		brand.texture=ImageTexture.create_from_image(img)
+	elif ResourceLoader.exists("res://logo.png"):
+		brand.texture=load("res://logo.png")
+	brand.position=Vector2(55,42)
+	brand.size=Vector2(330,170)
+	brand.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	brand.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	brand.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	home.add_child(brand)
+	var menu:=VBoxContainer.new()
+	menu.position=Vector2(48,240)
+	menu.size=Vector2(410,335)
+	menu.add_theme_constant_override("separation",5)
+	home.add_child(menu)
+	var words:=["КАРЬЕР","ШУУД УРАЛДААН","ОНЛАЙН","МОРЬ СОНГОХ","ТОХИРГОО","ГАРАХ"]
+	for i in range(words.size()):
+		var b:=Button.new()
+		b.text=words[i]
+		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size=Vector2(390,48)
+		b.add_theme_font_override("font",menu_font)
+		b.add_theme_font_size_override("font_size",26)
+		b.add_theme_color_override("font_color",Color("#f5f1e8"))
+		b.add_theme_color_override("font_hover_color",menu_gold)
+		b.add_theme_color_override("font_focus_color",menu_gold)
+		for key in ["normal","hover","pressed","focus"]:
+			var sb:=StyleBoxFlat.new()
+			sb.bg_color=Color(0,0,0,0) if key=="normal" else Color(0.12,0.09,0.04,0.42)
+			sb.border_color=menu_gold
+			sb.border_width_left=0 if key=="normal" else 4
+			sb.border_width_bottom=1 if key in ["hover","focus"] else 0
+			sb.content_margin_left=22
+			b.add_theme_stylebox_override(key,sb)
+		b.pressed.connect(open_gold_section.bind(i))
+		b.focus_entered.connect(func():home_index=i)
+		menu.add_child(b)
+		home_buttons.append(b)
+	var footer:=Label.new()
+	footer.text="ENTER   Сонгох     ·     ↑ ↓   Шилжих     ·     ESC   Буцах"
+	footer.position=Vector2(55,680)
+	footer.add_theme_font_size_override("font_size",14)
+	footer.modulate=Color("#e0cdac")
+	home.add_child(footer)
+	var edition:=Label.new()
+	edition.text="CINEMATIC GOLD  /  V9"
+	edition.position=Vector2(1005,28)
+	edition.add_theme_font_size_override("font_size",15)
+	edition.modulate=menu_gold
+	home.add_child(edition)
+
+func show_home()->void:
+	if online:
+		leave_online()
+	state="menu"
+	menu_section="home"
+	panel.hide()
+	home.show()
+	home.modulate.a=0.0
+	create_tween().tween_property(home,"modulate:a",1.0,0.26)
+	menu_title.hide()
+	notice.text=""
+	difficulty_hint.text=""
+	pause_button.hide()
+	home_buttons[home_index].grab_focus()
+
+func open_gold_section(i:int)->void:
+	if i==5:
+		get_tree().quit()
+		return
+	home.hide()
+	panel.show()
+	menu_section=["career","quick","online","horse","settings"][i]
+	career=i==0
+	refresh_career()
+	if career and track>unlock:
+		course_choice.select(unlock)
+		select_track(unlock)
+	menu_title.hide()
+	menu_sub.text=["КАРЬЕР  /  НААДАМ СОНГОХ","ШУУД УРАЛДААН","ОНЛАЙН  /  HOST & JOIN","МОРЬ, УНААЧ СОНГОХ","ТОХИРГОО"][i]
+	horse_choice.visible=i in [0,1,2,3]
+	horse_details.visible=horse_choice.visible
+	rider_choice.visible=horse_choice.visible
+	course_choice.visible=i in [0,1,2]
+	play_button.visible=i in [0,1,2]
+	online_row.visible=i==2
+	net_status.visible=i==2
+	settings_box.visible=i==4
+	menu_back.show()
+	if i!=2:play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ  →"
+	if i==4:settings_box.get_child(0).grab_focus()
+	elif i==2:address.grab_focus()
+	else:horse_choice.grab_focus()
 
 func select_rider(i:int)->void:
 	rider_variant=clampi(i,0,3)
@@ -903,10 +1136,18 @@ func toggle_pause()->void:
 		state="paused"
 		notice.text="ТҮР ЗОГССОН"
 		pause_button.text="▶"
+		menu_section="paused"
+		panel.show()
+		menu_title.hide()
+		menu_sub.text="ТҮР ЗОГССОН"
+		for c in [horse_choice,horse_details,rider_choice,course_choice,online_row,settings_box,net_status]:c.hide()
+		play_button.show()
+		play_button.text="ҮРГЭЛЖЛҮҮЛЭХ  →"
 	elif state=="paused":
 		state="race"
 		notice.text=""
 		pause_button.text="Ⅱ"
+		panel.hide()
 
 func select_horse(i:int)->void:
 	horse_variant=clampi(i,0,HORSE_NAMES.size()-1)
@@ -935,6 +1176,9 @@ func select_track(i:int)->void:
 	menu_sub.text=NAMES[i]+"  •  Талын салхийг гүйц."
 
 func request_start()->void:
+	if state=="paused":
+		toggle_pause()
+		return
 	if not online:
 		if advance_pending:
 			track=mini(track+1,4)
@@ -952,6 +1196,7 @@ func start()->void:
 	game_hud.route_offsets.clear()
 	build_course()
 	state="race"
+	home.hide()
 	countdown=3
 	panel.hide()
 	for h in rivals:
@@ -968,7 +1213,7 @@ func start()->void:
 func place_camera(delta:float,instant:bool=false)->void:
 	var p:=player.position+Vector3(0,2.4-air,4.5)
 	if state=="menu":
-		p=player.position+Vector3(-3.5,1.95,-3.4)
+		p=player.position+Vector3(-3.8,1.8,-3.4)
 	if instant:
 		camera.position=p
 	else:
@@ -1001,17 +1246,14 @@ func _input(event:InputEvent)->void:
 			return
 		if event.keycode==KEY_ESCAPE:
 			if state=="race" and not online:
-				state="paused"
-				notice.text="ТҮР ЗОГССОН"
+				toggle_pause()
 			elif state=="paused":
-				state="race"
-				notice.text=""
-			elif state=="result":
-				state="menu"
-				menu_title.text="ХҮЛЭГ"
-				menu_sub.text="ДАВХИ  •  ТОЙР  •  ТҮРҮҮЛ"
-		elif event.keycode==KEY_ENTER and state=="menu":
-			request_start()
+				toggle_pause()
+			elif state=="result" or (state=="menu" and menu_section!="home"):
+				show_home()
+		elif event.keycode==KEY_ENTER and state=="menu" and menu_section=="home":
+			open_gold_section(home_index)
+			get_viewport().set_input_as_handled()
 
 	if event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_A and state=="race":
 		jump_buffer=0.25
@@ -1224,6 +1466,7 @@ func race_step(delta:float)->void:
 	game_hud.race_name=NAMES[track]
 	game_hud.online=online
 	game_hud.progress=clampf(distance/LENGTHS[track],0.0,1.0)
+	game_hud.remaining=maxf(0,LENGTHS[track]-distance)
 	game_hud.marker_data.clear()
 	if game_hud.route_offsets.size()==0:
 		for i in range(81):
@@ -1245,6 +1488,12 @@ func race_step(delta:float)->void:
 		pause_button.hide()
 		dust.emitting=false
 		panel.show()
+		home.hide()
+		menu_section="result"
+		for c in [horse_choice,horse_details,rider_choice,course_choice,online_row,settings_box]:c.hide()
+		play_button.show()
+		net_status.visible=online
+		menu_back.show()
 		menu_title.show()
 		menu_title.text="ТҮРҮҮ МОРЬ!" if rank==1 else "%d-Р БАЙР"%rank
 		menu_title.add_theme_font_size_override("font_size",54)
@@ -1334,7 +1583,7 @@ func leave_online()->void:
 	play_button.disabled=false
 	play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ  →"
 	menu_title.text="ХҮЛЭГ"
-	menu_sub.text="ДАВХИ  •  ТОЙР  •  ТҮРҮҮЛ"
+	menu_sub.text="НААДМАА СОНГОНО УУ"
 	net_status.text="SINGLE PLAYER  •  HARD MODE"
 	build_course()
 

@@ -72,3 +72,12 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - New dark navy/gold HUD, route and stamina indicators, original Khuleg wordmark.
 - Source test commands: `godot --headless --path native -- --jump-test`, `--smoke-test`, `--ai-test`.
 - Windows distribution retains the previous 4.4.1 runtime; the pack is rebuilt from verified existing imports and source scripts using `native/build_showcase.py`. The newly supplied GLBs load at runtime. Windows-native execution and public Internet matchmaking require separate verification.
+
+## ХҮЛЭГ — Cinematic Gold Edition V9
+
+- Original cinematic sunset artwork behind a keyboard/mouse-navigable six-action title screen; dedicated career, direct race, host/join, horse selection and settings sections, plus pause/results navigation.
+- Minimal transparent gold/ivory race HUD: actual rank, timer, remaining distance, stamina, speed and point-to-point course.
+- Three supplied PBR models: fallen_log.glb (jump hazards), broken_fence.glb (alternate jump hazards), and naadam_banner.glb (start/finish). Combine the private V9 asset archive with the standard asset setup. The raw custom model files are not committed.
+- Preserves the V8 career, direct-IP multiplayer, 54 km/h maximum speed, gravity and existing AI obstacle mechanics.
+- Windows standalone executable: Khuleg-Cinematic-Gold-V9.exe. The included Godot 4.4.1 PE runtime is reused; the package was tested headlessly with Godot 4.7.2. Native Windows execution and actual GPU rendering remain to be verified.
+- Regression commands: --ui-test, --jump-test, --ai-test, --smoke-test.
