@@ -139,6 +139,6 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - Layered the authored horse/rider animation with speed-synchronized suspension, torso response, rider counter-lean and landing absorption. Existing imported rig animations remain responsible for the primary leg cycle; this is not motion-capture certification.
 - Added low-cost instanced roadside spectator silhouettes along the course. Existing Naadam rails, pennants, grandstands, gers and start/finish gates remain in place.
 - Added a procedural, dependency-free hoofbeat rhythm and soft wind loop. It follows race state, pauses with the game and stops at the finish.
-- Added a low three-quarter finish hero camera, medal-tier result wording and per-course personal-best time persistence.
+- Added a low three-quarter finish hero camera, a one-shot Naadam confetti burst and rider victory pose, medal-tier result wording and per-course personal-best time persistence.
 - Added `--finish-test` and `--performance-test` to Windows CI. The latter reports a headless 600-tick simulation timing and static-memory delta; it is not a rendered FPS or GPU benchmark.
 - Windows CI still must pass before a Windows x64 build is considered verified. Real GPU FPS, memory pressure and frame pacing require testing on target Windows hardware.
