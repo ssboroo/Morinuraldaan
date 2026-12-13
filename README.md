@@ -126,3 +126,10 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - Improved the horse lean into turns and added a short boost cue while spending stamina.
 - Added `--race-flow-test` to validate the starting field and countdown sequence before exporting Windows builds.
 - Focus remains on race quality; this does not claim new open-world terrain or measured FPS gains.
+
+## V12.3 — Competitive AI racecraft
+
+- Rival horses now evaluate passing lanes against both obstacle rows and nearby competitors, adding space-aware overtaking rather than selecting lanes from hazards alone.
+- AI rivals manage stamina: they conserve energy during normal pace and spend it to chase when behind or sprint in the final section.
+- This is a gameplay-system upgrade, not a claim of professional motion capture, photoreal assets, measured performance, or finished AAA production quality.
+- The Windows CI regression suite remains the acceptance gate; the new branch commit must pass the AI, race-flow, and export jobs before a Windows build is called verified.
