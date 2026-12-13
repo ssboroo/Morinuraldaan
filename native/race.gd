@@ -1713,8 +1713,10 @@ func place_camera(delta:float,instant:bool=false)->void:
 		camera.rotation.z=lerpf(camera.rotation.z,-steering*0.018,clampf(delta*4.5,0,1))
 	var target_fov:=52.0 if start_shot else (58.0 if state=="menu" else (48.0 if state=="result" else 61+speed*0.52))
 	camera.fov=lerpf(camera.fov,target_fov,clampf(delta*(2.0 if state=="result" else 3.2),0,1))
-	if instant and state=="menu":
-		camera.fov=58
+	if instant and start_shot:
+		camera.fov=52.0
+	elif instant and state=="menu":
+		camera.fov=58.0
 
 func position_horses(delta:float,turn:float)->void:
 	player.position=Vector3(curve(distance)+lateral,height(distance)+0.12+air,-distance)
