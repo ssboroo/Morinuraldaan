@@ -19,6 +19,8 @@ const HORSES = [
 ]
 const HUMAN = preload("res://assets/mongol-rider-rig.glb")
 const Deel=preload("res://deel.gd")
+const MotionImport=preload("res://motion_import.gd")
+var external_motion_clips:int=0
 var visual: Node3D
 var user_horse:=false
 var human: Node3D
@@ -39,6 +41,16 @@ var equipment_ornaments:Node3D
 var horse_color_index:=0
 var shadow_mesh:MeshInstance3D
 var phase_offset:=0.0
+var gait_phase:float=0.0
+var last_gait:String="Idle"
+var ground_pitch:float=0.0
+var ground_roll:float=0.0
+var landing_compression:float=0.0
+var previous_airborne=false
+var animation_speed:float=1.0
+func set_ground_pose(slope:float,cross:float,dt:float)->void:
+	ground_pitch=lerpf(ground_pitch,atan(clampf(slope,-.34,.34)),clampf(dt*7,0,1))
+	ground_roll=lerpf(ground_roll,clampf(cross,-.18,.18),clampf(dt*7,0,1))
 var unique_horse:=false
 static var horse_asset_cache:Dictionary={}
 static var horse_variant_meta:Dictionary={}
@@ -166,6 +178,9 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		if rider_clips.has("idle"):
 			rider_anim.play(rider_clips.idle)
 	human_skeleton=find_skeleton(human)
+	# Optional, user-provided licensed in-place motion on an identical rig.
+	external_motion_clips=MotionImport.install_local("user://motion/horse.glb",anim,horse_skeleton,PackedStringArray(["Idle","Walk","Trot","Gallop"]))
+	external_motion_clips+=MotionImport.install_local("user://motion/rider.glb",rider_anim,human_skeleton,PackedStringArray(["Mounted_Idle","Mounted_Gallop"]))
 	recolor_rider(human,shirt)
 	# Thin draped saddle textile with curving profile, gold border,
 	# straps and antiqued brass ornaments.
@@ -355,31 +370,48 @@ func find_animation(n:Node)->AnimationPlayer:
 func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_speed:float=0.0) -> void:
 	var intensity := clampf(speed/15.0,0.0,1.0)
 	elapsed += delta*(2.0+speed*0.37)
-	var clip := "Idle" if speed < 0.8 else ("Walk" if speed<7 else ("Trot" if speed<14 else "Gallop"))
-	if airborne:
-		clip="Gallop"
-	if anim:
-		if anim.current_animation != clip:
-			anim.play(clip,0.16)
-			if anim.has_animation(clip):anim.seek(fmod(phase_offset,anim.get_animation(clip).length),true)
-		anim.speed_scale = 1.0 if speed<0.8 or airborne else clampf(speed/13.0,0.7,1.6)
+	# Preserve phase on gait transitions and use stride-relative playback rate.
+	# The source clips are authored rig animation, not motion-capture recordings.
+	var clip:String="Idle" if speed<.65 else ("Walk" if speed<6.2 else ("Trot" if speed<13.0 else "Gallop"))
+	if last_gait=="Walk" and speed>=.65 and speed<6.6:clip="Walk"
+	if last_gait=="Trot" and speed>=5.7 and speed<13.3:clip="Trot"
+	if airborne:clip="Gallop"
+	if previous_airborne and not airborne:landing_compression=.085
+	previous_airborne=airborne
+	landing_compression=move_toward(landing_compression,0.0,delta*.48)
+	if anim and anim.has_animation(clip):
+		var length:float=anim.get_animation(clip).length
+		var stride:float=1.8 if clip=="Walk" else (3.4 if clip=="Trot" else 6.6)
+		var desired:float=1.0 if clip=="Idle" or airborne else clampf(speed*length/stride,.48,1.75)
+		animation_speed=lerpf(animation_speed,desired,clampf(delta*9,0,1))
+		if anim.current_animation!=clip:
+			var phase:float=gait_phase if last_gait!="Idle" and clip!="Idle" else fmod(phase_offset,1.0)
+			anim.play(clip,0.20)
+			anim.seek(phase*length,true)
+		anim.speed_scale=animation_speed
 		anim.advance(delta)
+		gait_phase=fmod(anim.current_animation_position/maxf(length,.001),1.0)
 		stabilize_tail()
-		if airborne:
-			pose_jump(vertical_speed)
-	trunk.position.y = absf(sin(elapsed))*0.04*intensity
-	trunk.rotation.z = lerpf(trunk.rotation.z,-turn*0.18,delta*7.0)
-	trunk.rotation.x = lerpf(trunk.rotation.x,clampf(vertical_speed*0.035,-0.28,0.28) if airborne else sin(elapsed)*0.02*intensity,clampf(delta*12,0,1))
-	rider.rotation.x = -0.03-intensity*0.11+sin(elapsed)*0.025
-	if airborne:
-		rider.rotation.x=-0.22
+		if airborne:pose_jump(vertical_speed)
+	last_gait=clip
+	var beat:float=sin(gait_phase*TAU)
+	trunk.position.y=absf(beat)*.024*intensity-landing_compression
+	trunk.rotation.z=lerpf(trunk.rotation.z,-turn*.13+ground_roll,clampf(delta*8,0,1))
+	var pitch:=clampf(vertical_speed*.035,-.28,.28) if airborne else ground_pitch+beat*.017*intensity
+	trunk.rotation.x=lerpf(trunk.rotation.x,pitch,clampf(delta*12,0,1))
+	rider.rotation.x=lerpf(rider.rotation.x,-.03-intensity*.10+beat*.035-ground_pitch*.25,clampf(delta*12,0,1))
+	rider.rotation.z=lerpf(rider.rotation.z,turn*.035-ground_roll*.25,clampf(delta*7,0,1))
+	if airborne:rider.rotation.x=-.22
 	if rider_anim:
 		var key:="gallop" if speed>4 else "idle"
 		if rider_clips.has(key):
-			if rider_anim.current_animation!=rider_clips[key]:
-				rider_anim.play(rider_clips[key],0.16)
-			rider_anim.speed_scale=clampf(speed/13.0,0.75,1.5) if key=="gallop" else 0.8
-			rider_anim.advance(delta)
+			if rider_anim.current_animation!=rider_clips[key]:rider_anim.play(rider_clips[key],.20)
+			if key=="gallop" and anim:
+				var rider_length:float=rider_anim.get_animation(rider_clips[key]).length
+				rider_anim.seek(fmod(gait_phase+.12,1.0)*rider_length,true)
+			else:
+				rider_anim.speed_scale=.8
+				rider_anim.advance(delta)
 	if horse_skeleton and seat_bone>=0:
 		var shift:=trunk.to_local(horse_skeleton.to_global(horse_skeleton.get_bone_global_pose(seat_bone).origin))-seat_rest_world
 		mount.position=Vector3(0,seat_height+clampf(shift.y,-0.13,0.13),mount_z+clampf(shift.z,-0.10,0.10))

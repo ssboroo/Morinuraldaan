@@ -7,8 +7,8 @@ root=Path(__file__).resolve().parent
 if not (root/'audio'/'score.pcm').exists():
  subprocess.run([sys.executable,str(root/'generate_audio.py')],check=True)
 old=root.parent/'dist'/'Khuleg-Custom-V7.exe'
-out=root.parent/'dist'/'Khuleg-Golden-Mane-V18.exe'
-pack=root.parent/'dist'/'Khuleg-Golden-Mane-V18.pck'
+out=root.parent/'dist'/'Khuleg-Wild-Steppe-V19.exe'
+pack=root.parent/'dist'/'Khuleg-Wild-Steppe-V19.pck'
 def align(n):return (n+15)&~15
 with old.open('rb') as f:
  f.seek(-12,2);length=struct.unpack('<Q',f.read(8))[0];assert f.read(4)==b'GDPC'
@@ -21,7 +21,7 @@ with old.open('rb') as f:
   if name.endswith(('.gd.remap','.gdc')) or name=='main.tscn.remap' or name.startswith('.godot/exported/'):continue
   f.seek(start+base+offset);blob=f.read(size);assert hashlib.md5(blob).digest()==digest,name;data[name]=blob
  f.seek(0);exe=bytearray(f.read(start))
-for name in ['race.gd','presentation.gd','stable_showroom.gd','showroom_coat.gdshader','horse.gd','race_audio.gd','career_profile.gd','stable_profile.gd','horse_coat.gdshader','contact_shadow.gdshader','meadow.gdshader','water.gdshader','sky.gdshader','land.gdshader','model_scale.gd','deel.gd','derby_hud.gd','main.tscn','logo.png','brand.png','gold_menu.jpg','assets/custom/fallen_log.glb','assets/custom/broken_fence.glb','assets/custom/naadam_banner.glb','assets/custom/mountain.glb','assets/custom/grandstand.glb','assets/custom/shagai.glb']:
+for name in ['race.gd','open_steppe.gd','steppe_hud.gd','open_steppe.gdshader','motion_import.gd','presentation.gd','stable_showroom.gd','showroom_coat.gdshader','horse.gd','race_audio.gd','career_profile.gd','stable_profile.gd','horse_coat.gdshader','contact_shadow.gdshader','meadow.gdshader','water.gdshader','sky.gdshader','land.gdshader','model_scale.gd','deel.gd','derby_hud.gd','main.tscn','logo.png','brand.png','gold_menu.jpg','assets/custom/fallen_log.glb','assets/custom/broken_fence.glb','assets/custom/naadam_banner.glb','assets/custom/mountain.glb','assets/custom/grandstand.glb','assets/custom/shagai.glb']:
  data[name]=(root/name).read_bytes()
 for path in (root/'assets/custom').glob('horse_variant_*.glb'):
  data['assets/custom/'+path.name]=path.read_bytes()

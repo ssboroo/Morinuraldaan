@@ -3,6 +3,8 @@ const Horse = preload("res://horse.gd")
 const Scale=preload("res://model_scale.gd")
 const DerbyHUD=preload("res://derby_hud.gd")
 const Presentation=preload("res://presentation.gd")
+const OpenSteppe=preload("res://open_steppe.gd")
+var exploration:Node3D
 var presentation:Control
 var loading_race=false
 const RaceAudio=preload("res://race_audio.gd")
@@ -266,6 +268,33 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		presentation.play_intro()
+	if "--v19-test" in OS.get_cmdline_user_args():
+		var wallet:int=profile.tokens
+		var races_before:int=profile.races
+		var converted=Horse.MotionImport.convert_clip(player.anim.get_animation("Gallop"),player.horse_skeleton,player.horse_skeleton,NodePath("Skeleton3D"))
+		assert(converted!=null and converted.get_track_count()>=6)
+		start_exploration()
+		assert(state=="explore" and exploration.terrain_count==144 and exploration.chunks.size()==9)
+		assert(exploration.decor_assets.size()==3 and exploration.fixed_blockers.size()>=10)
+		assert(absf(exploration.ground(0,0)-exploration.ground(exploration.river_x(0),0))<.01)
+		var origin:Vector3=exploration.mount.position
+		for i in range(350):exploration.step(.016,1.0,.0,true)
+		assert(exploration.mount.position.distance_to(origin)>10)
+		assert(exploration.velocity<=15 and exploration.mount.gait_phase>=0 and exploration.mount.gait_phase<=1)
+		exploration.mount.position=Vector3(350,exploration.ground(350,350),350)
+		exploration.stream_near()
+		assert(exploration.pending.size()>0 and exploration.chunks.size()<=25)
+		var cell=exploration.pending.pop_front()
+		exploration.make_decor(cell)
+		assert(exploration.chunks.has(cell))
+		exploration.camera_update(.016,true)
+		exploration.evening=true
+		exploration.apply_sun()
+		show_home()
+		assert(not is_instance_valid(exploration) and state=="menu" and course.visible)
+		assert(profile.tokens==wallet and profile.races==races_before)
+		print("V19: 144 terrain cells, scanned vegetation, landmarks, ride, streamed decor, day/evening, phase sync and no career mutation OK")
+		get_tree().quit()
 	if "--v18-test" in OS.get_cmdline_user_args():
 		open_gold_section(3)
 		presentation._process(0.0)
@@ -1356,12 +1385,12 @@ func build_gold_home(root:Control)->void:
 	menu.size=Vector2(410,335)
 	menu.add_theme_constant_override("separation",5)
 	home.add_child(menu)
-	var words:=["ТҮҮХЭН АЯЛАЛ","ШУУД УРАЛДААН","ОНЛАЙН","МОРИН САН & ДЭЛГҮҮР","ТОХИРГОО","ГАРАХ"]
+	var words:=["ТҮҮХЭН АЯЛАЛ","ШУУД УРАЛДААН","ОНЛАЙН","МОРИН САН & ДЭЛГҮҮР","ТОХИРГОО","ГАРАХ","ТАЛ НУТАГ  /  АЯЛАХ"]
 	for i in range(words.size()):
 		var b:=Button.new()
 		b.text=words[i]
 		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size=Vector2(390,48)
+		b.custom_minimum_size=Vector2(390,44)
 		b.add_theme_font_override("font",menu_font)
 		b.add_theme_font_size_override("font_size",26)
 		b.add_theme_color_override("font_color",Color("#f5f1e8"))
@@ -1386,19 +1415,20 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="GOLDEN MANE  /  V18"
+	edition.text="WILD STEPPE  /  V19"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
 	home.add_child(edition)
 	var cinematic:=Button.new()
 	cinematic.text="▶   НЭЭЛТИЙН КИНО"
-	cinematic.position=Vector2(56,625)
+	cinematic.position=Vector2(56,630)
 	cinematic.size=Vector2(310,42)
 	cinematic.pressed.connect(func():presentation.play_intro())
 	home.add_child(cinematic)
 
 func show_home()->void:
+	if is_instance_valid(exploration):end_exploration()
 	if is_instance_valid(replay_label):replay_label.hide()
 	if is_instance_valid(replay_button):replay_button.hide()
 	if online:
@@ -1416,6 +1446,10 @@ func show_home()->void:
 	home_buttons[home_index].grab_focus()
 
 func open_gold_section(i:int)->void:
+	if i==6:
+		if DisplayServer.get_name()=="headless":start_exploration()
+		else:request_exploration()
+		return
 	if is_instance_valid(replay_button):replay_button.hide()
 	if i==5:
 		get_tree().quit()
@@ -1598,6 +1632,7 @@ func place_camera(delta:float,instant:bool=false)->void:
 func position_horses(delta:float,turn:float)->void:
 	player.position=Vector3(curve(distance)+lateral,height(distance)+0.12+air,-distance)
 	player.rotation.y=-atan2(curve(distance+2)-curve(distance),2.0)-turn*0.13
+	player.set_ground_pose((height(distance+1)-height(distance-1))/2.0,0,delta)
 	player.animate(delta,speed,air>0,turn,vert)
 	player.contact_shadow(air)
 	for h in rivals:
@@ -1606,10 +1641,22 @@ func position_horses(delta:float,turn:float)->void:
 		var x:float=h.get_meta("x")
 		h.position=Vector3(curve(d)+x,height(d)+0.12+float(h.get_meta("ai_air",0.0)),-d)
 		h.rotation.y=-atan2(curve(d+2)-curve(d),2.0)
+		h.set_ground_pose((height(d+1)-height(d-1))/2.0,0,delta)
 		h.animate(delta,float(h.get_meta("current_v",0.0)) if state=="race" else 0.0,float(h.get_meta("ai_air",0.0))>0.01,float(h.get_meta("ai_turn",0.0)),float(h.get_meta("ai_vert",0.0)))
 		h.contact_shadow(float(h.get_meta("ai_air",0.0)))
 
 func _input(event:InputEvent)->void:
+	if state=="explore" and is_instance_valid(exploration):
+		if loading_race:return
+		if event is InputEventKey and event.pressed and not event.echo:
+			match event.keycode:
+				KEY_ESCAPE:show_home()
+				KEY_SPACE:exploration.jump_pending=true
+				KEY_V:exploration.camera_mode=(exploration.camera_mode+1)%3
+				KEY_N:
+					exploration.evening=not exploration.evening
+					exploration.apply_sun()
+		return
 	if is_instance_valid(presentation) and presentation.intro_active:
 		if event is InputEventKey and event.pressed and event.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE]:
 			presentation.skip_intro()
@@ -1645,10 +1692,22 @@ func _input(event:InputEvent)->void:
 		jump_buffer=0.25
 
 func _physics_process(delta:float)->void:
+	if state=="explore" and is_instance_valid(exploration):
+		var throttle=1.0 if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) else -1.0
+		if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):throttle=-1.0
+		var turn=float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
+		exploration.step(delta,throttle,turn,Input.is_physical_key_pressed(KEY_SHIFT))
+		return
 	if state=="race":
 		race_step(delta)
 
 func _process(delta:float)->void:
+	if state=="explore" and is_instance_valid(exploration):
+		exploration.camera_update(delta)
+		if not exploration.pending.is_empty():
+			var cell=exploration.pending.pop_front()
+			exploration.make_decor(cell)
+		return
 	if is_instance_valid(presentation) and presentation.intro_active:return
 	if state=="replay":
 		play_replay(delta)
@@ -2579,3 +2638,45 @@ func cinematic_step(t:float,dt:float,shot:int)->void:
 	camera.look_at(target)
 	if is_instance_valid(dust):dust.emitting=shot>0
 	if is_instance_valid(sound):sound.update(dt,gait,0,track,true)
+
+func start_exploration()->void:
+	if state!="menu" or online:return
+	state="explore"
+	menu_section="explore"
+	home.hide()
+	panel.hide()
+	game_hud.hide()
+	pause_button.hide()
+	notice.text=""
+	difficulty_hint.text=""
+	course.hide()
+	if is_instance_valid(dust):dust.emitting=false
+	if is_instance_valid(weather_fx):weather_fx.emitting=false
+	exploration=OpenSteppe.new()
+	add_child(exploration)
+	exploration.setup(self)
+	camera.far=1700
+	get_viewport().gui_release_focus()
+func end_exploration()->void:
+	if not is_instance_valid(exploration):return
+	if is_instance_valid(exploration.hud):exploration.hud.hide()
+	remove_child(exploration)
+	exploration.queue_free()
+	exploration=null
+	camera.far=900
+	course.show()
+	apply_weather()
+	state="menu"
+	place_camera(0,true)
+
+
+func request_exploration()->void:
+	if loading_race or online or state!="menu":return
+	loading_race=true
+	presentation.loading(track)
+	presentation.curtain_title.text="ТАЛ НУТГИЙН АЯЛАЛ"
+	presentation.curtain_text.text="Хээрийн орчин, гол мөрөн, ой модыг бэлтгэж байна…"
+	await get_tree().create_timer(.15).timeout
+	start_exploration()
+	await presentation.loaded()
+	loading_race=false
