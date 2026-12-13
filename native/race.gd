@@ -925,16 +925,25 @@ func finish_burst()->void:
 
 func build_course_spectators()->void:
 	# Lightweight instanced spectator silhouettes keep long Naadam courses lively.
-	var body:=CapsuleMesh.new()
-	body.radius=0.16
-	body.height=0.82
-	body.radial_segments=8
-	body.rings=3
+	var fallback_body:=CapsuleMesh.new()
+	fallback_body.radius=0.16
+	fallback_body.height=0.82
+	fallback_body.radial_segments=8
+	fallback_body.rings=3
 	var head:=SphereMesh.new()
 	head.radius=0.15
 	head.height=0.30
 	head.radial_segments=8
 	head.rings=4
+	# Use the decimated Mongolian character asset when available; capsules remain
+	# a safe fallback for editor/test runs where the optional model is absent.
+	var crowd_source:=CROWD_MODEL.instantiate()
+	var crowd_mesh_node:=find_first_mesh_instance(crowd_source)
+	var use_character_mesh:=crowd_mesh_node!=null and crowd_mesh_node.mesh!=null
+	var body_mesh:Mesh=crowd_mesh_node.mesh if use_character_mesh else fallback_body
+	var character_height:=body_mesh.get_aabb().size.y if use_character_mesh else 1.0
+	var character_scale:=1.55/maxf(0.1,character_height) if use_character_mesh else 1.0
+	crowd_source.free()
 	var palette: Array[Color]=[Color("#a72e32"),Color("#174f8d"),Color("#d4a64f"),Color("#315c3c"),Color("#e5dfce")]
 	var body_material:=StandardMaterial3D.new()
 	body_material.vertex_color_use_as_albedo=true
@@ -948,14 +957,14 @@ func build_course_spectators()->void:
 	if count<=0:return
 	var bodies:=MultiMesh.new()
 	bodies.transform_format=MultiMesh.TRANSFORM_3D
-	bodies.use_colors=true
-	bodies.mesh=body
+	bodies.use_colors=not use_character_mesh
+	bodies.mesh=body_mesh
 	bodies.instance_count=count
 	var heads:=MultiMesh.new()
 	heads.transform_format=MultiMesh.TRANSFORM_3D
 	heads.use_colors=true
 	heads.mesh=head
-	heads.instance_count=count
+	heads.instance_count=0 if use_character_mesh else count
 	var arm_mesh:=CapsuleMesh.new()
 	arm_mesh.radius=0.055
 	arm_mesh.height=0.43
@@ -965,7 +974,7 @@ func build_course_spectators()->void:
 	arms.transform_format=MultiMesh.TRANSFORM_3D
 	arms.use_colors=true
 	arms.mesh=arm_mesh
-	arms.instance_count=count*2
+	arms.instance_count=0 if use_character_mesh else count*2
 	spectator_body_base.clear()
 	spectator_head_base.clear()
 	spectator_arm_base.clear()
@@ -977,27 +986,30 @@ func build_course_spectators()->void:
 				var z:=float(d)+float(j-2)*2.0
 				var x:=curve(float(d))+side*(10.5+rng.randf_range(0.0,1.8))
 				var y:=height(float(d))+land_height(x-curve(float(d)),float(d))
-				var p:=Vector3(x,y+0.48,-z)
-				var pose:=Transform3D(Basis.IDENTITY,p)
+				var p:=Vector3(x,y+(0.0 if use_character_mesh else 0.48),-z)
+				var basis:=Basis(Vector3.UP,float(side)*PI*0.5).scaled(Vector3.ONE*character_scale) if use_character_mesh else Basis.IDENTITY
+				var pose:=Transform3D(basis,p)
 				var head_pose:=Transform3D(Basis.IDENTITY,p+Vector3(0,0.58,0))
 				bodies.set_instance_transform(index,pose)
-				heads.set_instance_transform(index,head_pose)
 				spectator_body_base.append(pose)
-				spectator_head_base.append(head_pose)
-				spectator_phase[index]=rng.randf_range(0.0,TAU)
+				if not use_character_mesh:
+					heads.set_instance_transform(index,head_pose)
+					spectator_head_base.append(head_pose)
 				var tint:=palette[(j+int(d/180)+side+1)%palette.size()]
-				bodies.set_instance_color(index,tint)
-				heads.set_instance_color(index,tint.darkened(0.12))
-				for arm_side in [-1,1]:
-					var arm_pos:=p+Vector3(float(arm_side)*0.19,0.12,0.0)
-					var arm_pose:=Transform3D(Basis.IDENTITY,arm_pos)
-					arms.set_instance_transform(index*2+(0 if arm_side<0 else 1),arm_pose)
-					arms.set_instance_color(index*2+(0 if arm_side<0 else 1),tint.darkened(0.08))
-					spectator_arm_base.append(arm_pose)
+				if not use_character_mesh:
+					bodies.set_instance_color(index,tint)
+					heads.set_instance_color(index,tint.darkened(0.12))
+					for arm_side in [-1,1]:
+						var arm_pos:=p+Vector3(float(arm_side)*0.19,0.12,0.0)
+						var arm_pose:=Transform3D(Basis.IDENTITY,arm_pos)
+						arms.set_instance_transform(index*2+(0 if arm_side<0 else 1),arm_pose)
+						arms.set_instance_color(index*2+(0 if arm_side<0 else 1),tint.darkened(0.08))
+						spectator_arm_base.append(arm_pose)
+				spectator_phase[index]=rng.randf_range(0.0,TAU)
 				index+=1
 	var body_node:=MultiMeshInstance3D.new()
 	body_node.multimesh=bodies
-	body_node.material_override=body_material
+	body_node.material_override=null if use_character_mesh else body_material
 	course.add_child(body_node)
 	var head_node:=MultiMeshInstance3D.new()
 	head_node.multimesh=heads
@@ -1011,6 +1023,15 @@ func build_course_spectators()->void:
 	spectator_head_mm=heads
 	spectator_arm_mm=arms
 
+func find_first_mesh_instance(n:Node)->MeshInstance3D:
+	if n is MeshInstance3D and n.mesh:
+		return n
+	for child in n.get_children():
+		var found:=find_first_mesh_instance(child)
+		if found:
+			return found
+	return null
+
 func animate_spectators()->void:
 	if not is_instance_valid(spectator_body_mm) or spectator_phase.is_empty():
 		return
@@ -1021,18 +1042,23 @@ func animate_spectators()->void:
 		var sway:=sin(phase*0.5)*0.035
 		var body_pose:=spectator_body_base[i]
 		body_pose.origin.y+=bob
-		body_pose.basis=Basis(Vector3.FORWARD,sway)
+		body_pose.basis=Basis(Vector3.FORWARD,sway)*spectator_body_base[i].basis
 		spectator_body_mm.set_instance_transform(i,body_pose)
-		var head_pose:=spectator_head_base[i]
-		head_pose.origin.y+=bob+sin(phase+0.7)*0.018
-		spectator_head_mm.set_instance_transform(i,head_pose)
-		for side_index in range(2):
-			var arm_index:=i*2+side_index
-			var arm_pose:=spectator_arm_base[arm_index]
+	if spectator_head_mm and spectator_head_mm.instance_count>0:
+		for i in range(spectator_head_base.size()):
+			var phase:=t*2.2+spectator_phase[i]
+			var head_pose:=spectator_head_base[i]
+			head_pose.origin.y+=absf(sin(phase))*0.055+sin(phase+0.7)*0.018
+			spectator_head_mm.set_instance_transform(i,head_pose)
+	if spectator_arm_mm and spectator_arm_mm.instance_count>0:
+		for i in range(spectator_arm_base.size()):
+			var phase:=t*2.2+spectator_phase[i/2]
+			var side_index:=i%2
+			var arm_pose:=spectator_arm_base[i]
 			var wave:=sin(phase*1.7+float(side_index)*PI)*0.42
-			arm_pose.origin.y+=bob+maxf(0.0,wave)*0.25
+			arm_pose.origin.y+=maxf(0.0,wave)*0.25
 			arm_pose.basis=Basis(Vector3.FORWARD,wave)
-			spectator_arm_mm.set_instance_transform(arm_index,arm_pose)
+			spectator_arm_mm.set_instance_transform(i,arm_pose)
 
 func build_festival(felt:Material,bark:Material)->void:
 	var red:=mat(Color("#bc292b"))
