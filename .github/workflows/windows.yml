@@ -11,6 +11,9 @@ on:
       - '.github/workflows/windows.yml'
 permissions:
   contents: read
+concurrency:
+  group: khuleg-windows-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   windows:
     runs-on: ubuntu-latest
