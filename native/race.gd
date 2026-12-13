@@ -266,23 +266,35 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		presentation.play_intro()
-	if "--v16-test" in OS.get_cmdline_user_args():
-		for key in ["hero","track0","track1","track2","track3","track4","horse0","horse1","horse2","horse3","horse4","gear0","gear1","gear2"]:
-			assert(presentation.art(key)!=null,key)
-		open_gold_section(0)
-		presentation._process(0.0)
-		assert(presentation.gallery.get_child_count()>10)
+	if "--v17-test" in OS.get_cmdline_user_args():
+		var initial:Transform3D=player.transform
+		var tokens_before:int=profile.tokens
+		presentation.play_intro()
+		for i in range(400):presentation._process(0.025)
+		assert(presentation.intro_active and presentation.intro_index==2)
+		assert(player.transform!=initial and player.anim.current_animation=="Gallop")
+		presentation.skip_intro()
+		assert(player.transform==initial and profile.tokens==tokens_before and state=="menu")
 		open_gold_section(3)
 		presentation._process(0.0)
-		assert(presentation.gallery.get_child_count()>15)
-		presentation.play_intro()
-		presentation._process(4.0)
-		assert(presentation.intro_active and presentation.intro_index==1)
-		presentation.skip_intro()
-		presentation.loading(track)
-		assert(presentation.curtain.visible)
-		presentation.curtain.hide()
-		print("V16: illustrated chapters, horses, equipment, intro and loading OK")
+		assert(is_instance_valid(presentation.showroom))
+		assert(is_instance_valid(presentation.showroom.horse.visual))
+		assert(presentation.showroom.viewport3d.own_world_3d)
+		assert(is_instance_valid(presentation.showroom.horse.saddle_visual))
+		var original:Array=profile.stable.horse(horse_variant).equipped.duplicate()
+		presentation.shop(0)
+		presentation.preview_tier(2)
+		assert(presentation.showroom.preview_gear[0]==2)
+		assert(profile.stable.horse(horse_variant).equipped==original and profile.tokens==tokens_before)
+		presentation.showroom.set_mounted(true)
+		assert(presentation.showroom.horse.rider.visible)
+		presentation.choose_horse((horse_variant+1)%5)
+		presentation._process(0.0)
+		assert(presentation.showroom.variant==horse_variant)
+		show_home()
+		presentation._process(0.0)
+		assert(presentation.gallery.get_child_count()==0)
+		print("V17: real cinematic movement, restored race state, independent 3D showroom, gear preview without charge OK")
 		get_tree().quit()
 	if "--v15-test" in OS.get_cmdline_user_args():
 		assert(terrain_chunks>5)
@@ -1263,7 +1275,7 @@ ESC  Түр зогсоох   /   V  Камер"
 	presentation=Presentation.new()
 	root.add_child(presentation)
 	presentation.setup(self)
-	if presentation.art("hero"):home_bg.texture=presentation.art("hero")
+	home_bg.hide()
 	show_home()
 
 func build_gold_home(root:Control)->void:
@@ -1281,8 +1293,7 @@ func build_gold_home(root:Control)->void:
 	elif ResourceLoader.exists("res://gold_menu.jpg"):
 		home_bg.texture=load("res://gold_menu.jpg")
 	home.add_child(home_bg)
-	home_bg.texture=presentation.art("hero") if is_instance_valid(presentation) else home_bg.texture
-	home_bg.show()
+	home_bg.hide()
 	var fade:=TextureRect.new()
 	var g:=Gradient.new()
 	g.colors=PackedColorArray([Color(0.012,0.045,0.025,0.97),Color(0.015,0.06,0.035,0.75),Color(0,0,0,0)])
@@ -1343,7 +1354,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="LEGACY OF THE STEPPE  /  V16"
+	edition.text="LIVE CINEMA  /  V17"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1513,7 +1524,7 @@ func start()->void:
 	countdown=6
 	game_hud.start_count=countdown
 	game_hud.race_name=NAMES[track]
-	game_hud.portrait=presentation.art("horse"+str(horse_variant))
+	game_hud.portrait=null
 	panel.hide()
 	for h in rivals:
 		h.show()
@@ -1603,6 +1614,7 @@ func _physics_process(delta:float)->void:
 		race_step(delta)
 
 func _process(delta:float)->void:
+	if is_instance_valid(presentation) and presentation.intro_active:return
 	if state=="replay":
 		play_replay(delta)
 		return
@@ -2493,3 +2505,42 @@ func save_graphics()->void:
 	cfg.set_value("graphics","quality",quality_mode)
 	cfg.set_value("graphics","volume",master_volume)
 	cfg.save("user://graphics_v15.cfg")
+
+# In-engine cinematic: actual mounted animations and real terrain, no still-image overlays.
+# Only visual transforms are changed; progression, opponent metadata and race timers are untouched.
+func cinematic_step(t:float,dt:float,shot:int)->void:
+	if not is_instance_valid(player):return
+	var u:=clampf((t-float(shot)*4.5)/4.5,0.0,1.0)
+	var d:float=[lerpf(-3.0,3.0,u),lerpf(4.0,60.0,u),lerpf(1.0,61.0,u),lerpf(2.0,60.0,u)][shot]
+	var gait:float=1.35 if shot==0 else 14.5
+	var horses:Array=[player]+rivals
+	for i in range(horses.size()):
+		var h:Node3D=horses[i]
+		var row:=float((i-1)/4) if i>0 else 0.0
+		var lane:float=0.0 if i==0 else [-5.1,-2.6,2.6,5.1][(i-1)%4]
+		var hd:=d-(0.0 if i==0 else 2.4+row*4.2+float(i%4)*0.8)
+		h.visible=i<9
+		h.position=Vector3(curve(hd)+lane,height(hd)+0.12,-hd)
+		h.rotation.y=-atan2(curve(hd+2)-curve(hd),2.0)
+		h.animate(dt,gait,false,0)
+		h.contact_shadow(0)
+	var target:=player.position+Vector3(0,1.25,0)
+	var offset:=Vector3.ZERO
+	match shot:
+		0:
+			offset=Vector3(-3.8,1.2,-5.1).lerp(Vector3(-4.6,1.7,-2.4),u)
+			camera.fov=43.0
+		1:
+			offset=Vector3(5.6,1.8,-6.8).lerp(Vector3(5.2,1.4,-3.6),u)
+			camera.fov=53.0
+		2:
+			offset=Vector3(-5.6,0.75,1.0).lerp(Vector3(-4.4,0.85,-1.5),u)
+			camera.fov=46.0
+		3:
+			offset=Vector3(8.5,6.6,10.0).lerp(Vector3(10.5,9.2,14.0),u)
+			target+=Vector3(0,0,-5)
+			camera.fov=60.0
+	camera.position=player.position+offset
+	camera.look_at(target)
+	if is_instance_valid(dust):dust.emitting=shot>0
+	if is_instance_valid(sound):sound.update(dt,gait,0,track,true)

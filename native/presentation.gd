@@ -1,5 +1,18 @@
 extends Control
-## Illustrated presentation layer, bound to the real career and equipment data.
+## Live 3D presentation and independent showroom.
+const Showroom=preload("res://stable_showroom.gd")
+var showroom:SubViewportContainer
+var shade:ColorRect
+var chosen_slot:int=-1
+var saved_variant:int=-1
+var chosen_tier:int=0
+var shop_message:Label
+var shop_buy:Button
+var camera_snapshot:Transform3D
+var fov_snapshot:float
+var horse_snapshots:Array=[]
+var home_visible:bool
+var panel_visible:bool
 const GOLD=Color("#e4bd77")
 const INK=Color("#081916")
 const WHITE=Color("#f6f0e4")
@@ -39,15 +52,15 @@ func setup(g:Node)->void:
 	curtain_art.offset_right=0
 	curtain_art.offset_top=0
 	curtain_art.offset_bottom=0
-	var shade=ColorRect.new()
+	shade=ColorRect.new()
 	shade.color=Color(0,0,0,0.34)
 	curtain.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	block(curtain,Rect2(0,0,1280,62),Color("#08100e"))
-	block(curtain,Rect2(0,510,1280,210),Color(0.025,0.055,0.045,0.94))
-	curtain_title=caption(curtain,"ХҮЛЭГ",Rect2(64,526,1100,56),36,GOLD)
-	curtain_text=caption(curtain,"",Rect2(64,588,1100,62),22,WHITE)
+	block(curtain,Rect2(0,550,1280,170),Color(0.025,0.055,0.045,0.94))
+	curtain_title=caption(curtain,"ХҮЛЭГ",Rect2(64,558,1100,50),36,GOLD)
+	curtain_text=caption(curtain,"",Rect2(64,608,1100,45),22,WHITE)
 	curtain_progress=ProgressBar.new()
 	curtain_progress.position=Vector2(64,678)
 	curtain_progress.size=Vector2(930,5)
@@ -127,92 +140,138 @@ func invalidate()->void:
 func _process(delta:float)->void:
 	if intro_active:
 		intro_time+=delta
-		var i=mini(3,int(intro_time/3.8))
+		var i=mini(3,int(intro_time/4.5))
 		if i!=intro_index:
 			intro_index=i
-			var shot=["hero","track0","track3","track4"][i]
-			curtain_art.texture=art(shot)
-			curtain_art.modulate.a=0.2
-			curtain_art.pivot_offset=Vector2(640,360)
-			curtain_art.scale=Vector2.ONE
-			if intro_tween and intro_tween.is_valid():intro_tween.kill()
-			intro_tween=create_tween().set_parallel(true)
-			intro_tween.tween_property(curtain_art,"modulate:a",1.0,0.6)
-			intro_tween.tween_property(curtain_art,"scale",Vector2(1.10,1.10),3.8).set_trans(Tween.TRANS_SINE)
-			curtain_title.text=["ХҮЛЭГ   /   НУТГИЙН САЛХИ","I   /   УНАГАН НУТАГ","II   /   БАРТААТ ЗАМ","III   /   АЛТАН ЖОЛОО"][i]
-			curtain_text.text=["Талын салхи, туурайн төвөргөөн. Хүлэг бүр өөрийн түүхтэй.","Сумын жижиг наадмаас чиний аялал эхэлнэ.","Хүлгээ сургаж, тоноглож, хүнд зам бүрийг дав.","Улсын наадмын алтан жолоо чамайг хүлээж байна."][i]
-		curtain_progress.value=100*intro_time/15.2
-		if intro_time>=15.2:skip_intro()
+			curtain_title.text=["ХҮЛЭГ   /   НУТГИЙН САЛХИ","I   /   ГАРААНЫ ДУУДЛАГА","II   /   ТУУРАЙН ТӨВӨРГӨӨН","III   /   АЛТАН ЖОЛОО"][i]
+			curtain_text.text=["Эх нутгийн талд хүлэг бүрийн түүх эхэлнэ.","Наадмын гараа. Хурдан хүлгүүд бэлэн.","Талын салхитай уралд, хүлгээ мэдэр.","Сумын наадмаас төрийн их наадам хүртэл."][i]
+		game.cinematic_step(intro_time,delta,i)
+		curtain_progress.value=100*intro_time/18.0
+		if intro_time>=18.0:skip_intro()
 		return
 	var section:String=game.menu_section if game.state in ["menu","result"] else "none"
-	var key="%s:%d:%d:%d:%d"%[section,game.track,game.horse_variant,game.unlock,game.profile.tokens]
+	var key="%s:%d:%d:%d:%d:%s"%[section,game.track,game.horse_variant,game.unlock,game.profile.tokens,str(game.profile.stable.horse(game.horse_variant).equipped)]
+	if saved_variant!=game.horse_variant:
+		saved_variant=game.horse_variant
+		chosen_slot=-1
 	if key==gallery_key:return
 	gallery_key=key
 	for c in gallery.get_children():
 		gallery.remove_child(c)
 		c.queue_free()
-	if section!="horse":live_preview=false
+	showroom=null
 	if section not in ["career","quick","horse","online","result"]:return
-	if section=="horse" and live_preview:
-		button(gallery,"←  ЗУРАГТ ЦОМГООР БУЦАХ",Rect2(974,30,270,42),toggle_preview)
+	if section=="horse":
+		build_showroom()
 		return
-	# Right-side illustrated hub, left retains working controls and live model behind.
-	block(gallery,Rect2(568,30,688,660),Color(0.018,0.055,0.043,0.95))
-	block(gallery,Rect2(568,30,688,2),GOLD)
+	# No generated photographs: the actual 3D track remains visible in the background.
+	block(gallery,Rect2(568,42,688,140),Color(0.018,0.055,0.043,0.91))
+	block(gallery,Rect2(568,42,688,2),GOLD)
 	if section=="result":
-		caption(gallery,"БАРИА   /   ХҮЛГИЙН АМЖИЛТ",Rect2(590,48,630,36),25,GOLD)
-		picture(gallery,"track"+str(game.track),Rect2(590,94,646,280))
-		picture(gallery,"horse"+str(game.horse_variant),Rect2(590,394,260,270))
-		caption(gallery,game.NAMES[game.track],Rect2(874,409,350,50),25,GOLD)
-		caption(gallery,"ХҮЛЭГ: "+game.HORSE_NAMES[game.horse_variant]+"\nХугацаа: %.1f сек\nДээд хурд: %.1f км/ц\nХарайсан: %d\nНийт шагай: %d"%[game.clock,game.peak_speed*3.6,game.jumps_cleared,game.profile.tokens],Rect2(874,468,350,175),21)
-	elif section=="horse":
-		caption(gallery,"МОРИН САН",Rect2(590,48,360,36),24,GOLD)
-		button(gallery,"3D  /  ХҮЛЭГ ХАРАХ",Rect2(1000,44,235,40),toggle_preview)
-		for i in range(5):
-			card(gallery,"horse"+str(i),game.HORSE_NAMES[i],game.HORSE_STATS[i],Rect2(590+i*130,100,120,140),choose_horse.bind(i))
-		picture(gallery,"horse"+str(game.horse_variant),Rect2(590,256,320,210))
-		caption(gallery,game.HORSE_NAMES[game.horse_variant],Rect2(930,274,300,44),35,GOLD)
-		caption(gallery,game.HORSE_STATS[game.horse_variant]+"\nXP "+str(game.profile.stable.horse(game.horse_variant).xp)+"  ·  ◆ "+str(game.profile.tokens),Rect2(930,330,290,90),19)
-		caption(gallery,"ТОНОГЛОЛЫН ДЭЛГҮҮР",Rect2(590,480,650,32),22,GOLD)
-		for i in range(3):
-			card(gallery,"gear"+str(i),game.Stable.SLOTS[i]+"  ◆"+str(game.profile.stable.gear_cost(i,mini(2,game.profile.stable.horse(game.horse_variant).owned[i]+1))),"Тоноглолын сонголт",Rect2(590+i*215,520,205,145),shop.bind(i))
-	else:
-		caption(gallery,"ТҮҮХЭН АЯЛАЛ" if section=="career" else "УРАЛДААНЫ ЗАМУУД",Rect2(590,48,640,36),25,GOLD)
-		picture(gallery,"track"+str(game.track),Rect2(590,94,646,258))
-		block(gallery,Rect2(590,302,646,50),Color(0.015,0.035,0.027,0.88))
-		caption(gallery,CHAPTERS[game.track]+"   ·   %.1f КМ"%(game.LENGTHS[game.track]/1000),Rect2(604,312,620,33),21,GOLD)
-		caption(gallery,STORY[game.track],Rect2(590,369,646,85),19)
-		for i in range(5):
-			var locked=section=="career" and i>game.unlock
-			card(gallery,"track"+str(i),("ТҮГЖЭЭ" if locked else "%02d  /  "%(i+1)+game.NAMES[i].split(" ")[0]),game.NAMES[i],Rect2(590+i*130,465,120,145),choose_track.bind(i),locked)
-		caption(gallery,"ЭХНИЙ 3 БАЙРТ ОРЖ ДАРААГИЙН БҮЛГИЙГ НЭЭ  ·  ◆ "+str(game.profile.tokens),Rect2(590,630,640,32),14,GOLD)
-func toggle_preview()->void:
-	live_preview=not live_preview
+		caption(gallery,"БАРИА   /   ХҮЛГИЙН АМЖИЛТ",Rect2(590,58,630,36),25,GOLD)
+		caption(gallery,"ХҮЛЭГ: "+game.HORSE_NAMES[game.horse_variant]+"   ·   %.1f сек   ·   %.1f км/ц"%[game.clock,game.peak_speed*3.6],Rect2(590,110,646,60),20)
+		return
+	caption(gallery,CHAPTERS[game.track]+"  ·  %.1f КМ"%(game.LENGTHS[game.track]/1000),Rect2(590,58,646,35),24,GOLD)
+	caption(gallery,STORY[game.track],Rect2(590,104,646,65),19)
+	block(gallery,Rect2(568,506,688,171),Color(0.018,0.055,0.043,0.96))
+	caption(gallery,"ТҮҮХЭН АЯЛАЛ   /   ЗАМ СОНГОХ",Rect2(590,519,646,30),20,GOLD)
+	for i in range(5):
+		var locked=section=="career" and i>game.unlock
+		var b=button(gallery,"%02d  %s"%[i+1,game.NAMES[i].split(" ")[0]],Rect2(590+i*130,558,120,45),choose_track.bind(i))
+		b.disabled=locked
+		b.tooltip_text=game.NAMES[i]+(" · ТҮГЖЭЭТЭЙ" if locked else "")
+	caption(gallery,"ЭХНИЙ 3 БАЙРТ ОРЖ ДАРААГИЙН БҮЛГИЙГ НЭЭ  ·  ◆ "+str(game.profile.tokens),Rect2(590,624,646,35),14,GOLD)
+func build_showroom()->void:
+	block(gallery,Rect2(568,30,688,660),Color("#0c1c17"))
+	block(gallery,Rect2(568,30,688,2),GOLD)
+	caption(gallery,"МОРИН САН   /   3D ҮЗҮҮЛЭН",Rect2(590,46,630,35),24,GOLD)
+	for i in range(5):
+		var b=button(gallery,game.HORSE_NAMES[i],Rect2(590+i*130,88,120,38),choose_horse.bind(i))
+		if i==game.horse_variant:b.add_theme_stylebox_override("normal",boxstyle(Color("#63502f"),GOLD))
+	showroom=Showroom.new()
+	showroom.position=Vector2(590,138)
+	showroom.size=Vector2(646,365)
+	gallery.add_child(showroom)
+	showroom.setup(game)
+	caption(gallery,"Хулганаар эргүүлэх  ·  Дугуйгаар ойртуулах",Rect2(600,468,430,28),13,GOLD)
+	button(gallery,"МОРЬ + УНААЧ",Rect2(1066,143,160,34),func():showroom.set_mounted(not showroom.mounted))
+	button(gallery,"БҮТЭН ХҮЛЭГ",Rect2(1066,181,160,34),reset_view)
+	caption(gallery,"ТОНОГЛОЛ   /   ◆ "+str(game.profile.tokens),Rect2(590,510,646,30),22,GOLD)
+	for i in range(3):
+		button(gallery,game.Stable.SLOTS[i],Rect2(590+i*215,548,205,37),shop.bind(i))
+	for i in range(3):
+		button(gallery,["ЭНГИЙН","САЙЖРУУЛСАН","АЛТАН"][i],Rect2(590+i*144,596,136,36),preview_tier.bind(i))
+	shop_buy=button(gallery,"СОНГОХ",Rect2(1026,596,210,36),buy_preview)
+	shop_message=caption(gallery,"Тоноглол сонгож бодит 3D загвар дээр туршаарай.",Rect2(590,644,646,32),14,GOLD)
+	if chosen_slot>=0:preview_tier(chosen_tier)
+func preview_tier(i:int)->void:
+	if chosen_slot<0:chosen_slot=0
+	chosen_tier=clampi(i,0,2)
+	showroom.preview_gear=game.profile.stable.horse(game.horse_variant).equipped.duplicate()
+	showroom.try_gear(chosen_slot,chosen_tier)
+	var h:Dictionary=game.profile.stable.horse(game.horse_variant)
+	var price:int=game.profile.stable.gear_cost(chosen_slot,chosen_tier)
+	shop_message.text=game.Stable.GEARS[chosen_slot][chosen_tier]+("  ·  ЭЗЭМШДЭГ" if chosen_tier<=h.owned[chosen_slot] else "  ·  Үнэ ◆%d"%price)
+	shop_buy.text="ТОНОГЛОСОН" if h.equipped[chosen_slot]==chosen_tier else ("ТОНОГЛОХ" if chosen_tier<=h.owned[chosen_slot] else "АВАХ  ◆%d"%price)
+	shop_buy.disabled=h.equipped[chosen_slot]==chosen_tier or chosen_tier>h.owned[chosen_slot]+1 or (chosen_tier>h.owned[chosen_slot] and game.profile.tokens<price)
+func buy_preview()->void:
+	if chosen_slot<0 or shop_buy.disabled:return
+	game.gear_choices[chosen_slot].select(chosen_tier)
+	game.equip_gear(chosen_slot)
 	invalidate()
 func choose_track(i:int)->void:
 	game.course_choice.select(i)
 	game.select_track(i)
 	invalidate()
 func choose_horse(i:int)->void:
+	chosen_slot=-1
 	game.horse_choice.select(i)
 	game.select_horse(i)
 	invalidate()
 func shop(i:int)->void:
+	chosen_slot=i
 	game.stable_tabs.current_tab=1
-	game.gear_choices[i].grab_focus()
+	preview_tier(int(game.profile.stable.horse(game.horse_variant).equipped[i]))
 func play_intro()->void:
+	if intro_active or not is_instance_valid(game.player):return
+	home_visible=game.home.visible
+	panel_visible=game.panel.visible
+	game.home.hide()
+	game.panel.hide()
+	gallery.hide()
+	camera_snapshot=game.camera.transform
+	fov_snapshot=game.camera.fov
+	horse_snapshots.clear()
+	for h in [game.player]+game.rivals:
+		horse_snapshots.append({"node":h,"transform":h.transform,"visible":h.visible})
 	intro_active=true
 	intro_time=0
 	intro_index=-1
+	curtain_art.hide()
+	shade.hide()
 	curtain_skip.show()
 	curtain.show()
 func skip_intro()->void:
-	if intro_tween and intro_tween.is_valid():intro_tween.kill()
+	if not intro_active:return
 	intro_active=false
+	for item in horse_snapshots:
+		if is_instance_valid(item.node):
+			item.node.transform=item.transform
+			item.node.visible=item.visible
+			item.node.animate(0.01,0,false,0)
+	game.camera.transform=camera_snapshot
+	game.camera.fov=fov_snapshot
+	if is_instance_valid(game.dust):game.dust.emitting=false
+	game.home.visible=home_visible
+	game.panel.visible=panel_visible
+	gallery.show()
 	curtain.hide()
+	horse_snapshots.clear()
 func loading(i:int)->void:
 	intro_active=false
-	curtain_art.texture=art("track"+str(i))
+	curtain_art.hide()
+	shade.show()
+	shade.color=Color(0.015,0.04,0.03,0.94)
 	curtain_art.scale=Vector2.ONE
 	curtain_art.modulate.a=1
 	curtain_title.text=CHAPTERS[i]
@@ -225,3 +284,8 @@ func loaded()->void:
 	curtain_text.text="Гараанд бэлэн!"
 	await get_tree().create_timer(0.25).timeout
 	curtain.hide()
+func reset_view()->void:
+	if is_instance_valid(showroom):
+		showroom.focus_slot=-1
+		showroom.zoom=1.0
+		showroom.update_camera()

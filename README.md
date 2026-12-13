@@ -146,3 +146,11 @@ This is a vertical-slice draft, not a claim of a finished AAA production.
 - Skippable 15-second opening cinematic using four illustrated shots, pan/zoom, fades, Mongolian captions and the existing original instrumental score. Replay from the home screen. Race-specific illustrated loading screen shown during course construction.
 - Live broadcast HUD with rank, clock, progress, route map, speed, stamina, warnings and selected horse portrait. Existing V15 gameplay and multiplayer retained.
 - Windows x64: Khuleg-Legacy-V16.exe. Companion asset ZIP includes inherited GLBs and V16 artwork. Extract into repository root before packaging. Test: --v16-test. Headless verification only; Windows display/GPU testing, full-motion character cinematics and Steam release certification are not complete.
+
+## V17 — Live Cinema Edition
+
+- Replaces the V16 still-image opening with an 18-second live, skippable, four-shot 3D cinematic. The selected horse, mounted rider, rival horses, scenery, dust and hoof audio use the existing game assets and animation clips. Camera shots include a low tracking view, frontal view, broadside and aerial-style view. The cinematic restores menu transforms and visibility, does not advance the race or award currency.
+- Removes generated promotional photographs from the main menu, HUD, track selection, loading and stable; the actual 3D landscape is visible behind the menu. Loading uses the real track name and status.
+- Independent 3D stable showroom with physically lit platform, orbit by mouse drag, wheel zoom, rider toggle, and five actual selectable horse meshes. Saddle, bridle/reins and stirrups use the same geometry and materials as racing. Close-up tier preview is isolated from saved inventory; purchasing/equipping uses the existing wallet and ownership rules.
+- Uses the previous V16 asset archive (GLBs unchanged); the V17 executable does not bundle the generated illustration set. No new third-party assets.
+- Windows x64: Khuleg-Live-Cinema-V17.exe. Regression: --v17-test validates movement, animation, state restoration, actual showroom model and non-mutating equipment preview. Windows GPU rendering and visual fidelity still need native testing. This is an in-engine cinematic, not motion-capture or prerecorded video.
