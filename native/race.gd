@@ -158,11 +158,13 @@ func build_race_audio()->void:
 		var t:=float(i)/rate
 		var wind:float=(sin(t*2.1)+sin(t*3.7)*0.45+sin(t*7.2)*0.18)*0.018
 		var hoof:=0.0
-		for beat in [0.04,0.27,0.53,0.79]:
-			var phase:=t-beat
+		for beat_value in [0.04,0.27,0.53,0.79]:
+			var phase:float=t-float(beat_value)
 			if phase>=0.0 and phase<0.13:
 				var envelope:=exp(-phase*34.0)
-				hoof+=sin(TAU*(72.0+phase*110.0)*phase)*envelope*0.24
+				var thud:=sin(TAU*(72.0+phase*110.0)*phase)*envelope*0.24
+				var snap:=sin(TAU*620.0*phase)*exp(-phase*92.0)*0.055
+				hoof+=thud+snap
 		var sample:=clampf(wind+hoof,-0.9,0.9)
 		bytes.encode_s16(i*2,roundi(sample*32767.0))
 	wav.data=bytes
@@ -807,6 +809,40 @@ func build_gate(d:float,_felt:Material,_roof:Material,_bark:Material,finish:bool
 	lab.position=Vector3(x,y+5.05,-d+0.28)
 	lab.modulate=Color("#ffd36a")
 	course.add_child(lab)
+
+func finish_burst()->void:
+	if not is_instance_valid(player) or not is_instance_valid(course):
+		return
+	var burst:=GPUParticles3D.new()
+	burst.name="NaadamFinishConfetti"
+	burst.one_shot=true
+	burst.amount=72
+	burst.lifetime=2.1
+	burst.explosiveness=0.94
+	var process:=ParticleProcessMaterial.new()
+	process.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	process.emission_sphere_radius=1.15
+	process.direction=Vector3(0,1,0)
+	process.spread=180.0
+	process.initial_velocity_min=2.8
+	process.initial_velocity_max=6.5
+	process.gravity=Vector3(0,-4.2,0)
+	process.angular_velocity_min=-5.0
+	process.angular_velocity_max=5.0
+	burst.process_material=process
+	var confetti:=QuadMesh.new()
+	confetti.size=Vector2(0.11,0.19)
+	var gold:=StandardMaterial3D.new()
+	gold.albedo_color=Color("#e9bd61")
+	gold.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	gold.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	confetti.material=gold
+	burst.draw_pass_1=confetti
+	course.add_child(burst)
+	burst.position=player.position+Vector3(0,1.5,0)
+	burst.emitting=true
+	player.rider.rotation.x=-0.24
+	player.rider.rotation.z=0.04
 
 func build_course_spectators()->void:
 	# Lightweight instanced spectator silhouettes keep long Naadam courses lively.
@@ -1810,6 +1846,7 @@ func race_step(delta:float)->void:
 		for o in obstacles:
 			o.used=true
 	elif distance>=LENGTHS[track] and not free_ride:
+		finish_burst()
 		state="result"
 		if race_audio and race_audio.playing:
 			race_audio.stop()
