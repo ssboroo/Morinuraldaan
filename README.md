@@ -98,3 +98,15 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - Custom horse restores its original source proportions by applying the inverse of the initial 0.96/1.33/1.50 mesh-fitting factors, keeping its previous world height. Rider pelvis raised from 1.42 m to 1.70 m above ground, saddle scaled uniformly and positioned separately under the pelvis. Rider size 1.692 m standing-equivalent. Existing synchronized spine, reins, stirrups and animations preserved.
 - New scale regression explicitly verifies equal X/Y/Z scale on every placed static model, in addition to dimensions and mounted pelvis clearance. Jump, AI, smoke and UI regressions are unchanged.
 - Windows executable: Khuleg-Cinematic-Gold-V11.exe. Existing V9 optional model archive remains compatible. Actual mounted asset render checked from front and side; Windows native rendering and FPS are not verified in this environment.
+
+## V12 — AAA-direction playable draft
+
+This is a vertical-slice draft, not a claim of a finished AAA production.
+- Five track-specific lighting/weather profiles: clear steppe, warm Gobi, snowy mountain, rain, golden-hour festival. Snow/rain particles, wet surface shading, fog and original sky tints.
+- Original procedural PCM sound design (hoof surfaces, jump, landing, hit, reward, countdown, ambient wind/rain and instrumental menu music). Generate reproducibly with `python native/generate_audio.py` (NumPy); packaging also generates audio if absent.
+- Jump-specific bind-pose-derived leg articulation layered over gallop, existing synchronized rider/saddle/reins retained. Improved steering inertia, uphill/downhill speed influence, camera impact feedback and three chase cameras (V).
+- Different obstacle row sequences per replay; deterministic online race seed. Existing max speed and jump gravity unchanged.
+- Career profile persists races, wins, medals, token rewards, and best times per stage. Result screen includes peak speed, clears and hits. Prior unlock save preserved.
+- Low/balanced/high visual presets, master volume control, visible starting and finish markings.
+- Standalone Windows x64: Khuleg-AAA-Draft-V12.exe. Uses the existing 4.4.1 embedded runtime. The package was tested headlessly with Godot 4.7.2; native Windows rendering, actual GPU performance and Internet multiplayer still require testing. No Steam matchmaking, full motion-capture IK, or production AAA asset quality is represented as complete.
+- Regression: --v12-test, --scale-test, --jump-test, --smoke-test, --ai-test, --ui-test.

@@ -2,6 +2,25 @@ extends Node3D
 const Horse = preload("res://horse.gd")
 const Scale=preload("res://model_scale.gd")
 const DerbyHUD=preload("res://derby_hud.gd")
+const RaceAudio=preload("res://race_audio.gd")
+const CareerProfile=preload("res://career_profile.gd")
+const WEATHER_NAMES=["ЦЭЛМЭГ ТАЛ","ГОВИЙН НАР","ЦАСТ АЛТАЙ","БОРООТОЙ ХАНГАЙ","АЛТАН ҮДЭШ"]
+var profile=CareerProfile.new()
+var sound:Node
+var sun_light:DirectionalLight3D
+var sky_material:ShaderMaterial
+var weather_fx:CPUParticles3D
+var profile_text:Label
+var last_count:=4
+var race_attempt:=0
+var camera_style:=0
+var strafe_velocity:=0.0
+var camera_impact:=0.0
+var last_rank:=1
+var rank_flash:=0.0
+var peak_speed:=0.0
+var crashes:=0
+var quality_mode:=1
 const RIDER_NAMES=["ТҮМЭН · ХӨХ","САРУУЛ · УЛААН","БААТАР · НОГООН","АЛТАН · ШАРГАЛ"]
 const RIDER_COLORS=[Color("#124990"),Color("#a62229"),Color("#165f36"),Color("#b77321")]
 var rider_variant:=0
@@ -151,6 +170,9 @@ func height(d:float) -> float:
 	return 1.4*sin(d*0.012)+0.65*sin(d*0.035)+0.24*sin(d*0.075)
 
 func _ready() -> void:
+	profile.load_file()
+	sound=RaceAudio.new()
+	add_child(sound)
 	var save:=ConfigFile.new()
 	if save.load("user://career.cfg")==OK:
 		unlock=clampi(int(save.get_value("career","unlocked",0)),0,4)
@@ -160,6 +182,7 @@ func _ready() -> void:
 	camera.far=900
 	camera.current=true
 	var sun:=DirectionalLight3D.new()
+	sun_light=sun
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-41,-36,0)
 	sun.light_color=Color("#fff0cf")
@@ -175,6 +198,7 @@ func _ready() -> void:
 	var sky:=Sky.new()
 	var sky_mat:=ShaderMaterial.new()
 	sky_mat.shader=preload("res://sky.gdshader")
+	sky_material=sky_mat
 	sky_mat.set_shader_parameter("panorama",preload("res://assets/alps.hdr"))
 	sky.sky_material=sky_mat
 	sky_env.sky=sky
@@ -192,6 +216,7 @@ func _ready() -> void:
 	sky_env.fog_sky_affect=0.0
 	sky_env.fog_density=0.0018
 	world.environment=sky_env
+	create_weather_fx()
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
 	multiplayer.connected_to_server.connect(_connected)
@@ -200,6 +225,30 @@ func _ready() -> void:
 	build_ui()
 	build_course()
 	place_camera(0.0, true)
+	if "--v12-test" in OS.get_cmdline_user_args():
+		assert(sound.sounds.size()==12)
+		var test_profile=CareerProfile.new()
+		assert(test_profile.finish(0,1,65.2,8))
+		assert(test_profile.wins==1 and test_profile.tokens==38)
+		assert(not test_profile.finish(0,4,80,2))
+		assert(test_profile.best["0"]==65.2)
+		var temp_path:="user://v12_test_profile.cfg"
+		assert(test_profile.save_file(temp_path)==OK)
+		var readback=CareerProfile.new()
+		readback.load_file(temp_path)
+		assert(readback.tokens==45 and readback.races==2)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_path))
+		for i in range(5):
+			track=i
+			apply_weather()
+			assert(sky_env.fog_density>0.0)
+		track=0
+		start()
+		countdown=0.0
+		for i in range(240):race_step(0.016)
+		assert(speed<=MAX_SPEED and peak_speed>0.1)
+		print("V12 TEST: audio 12, weather 5, career save/load, speed cap, race OK")
+		get_tree().quit()
 	if "--scale-test" in OS.get_cmdline_user_args():
 		var checked:=0
 		for n in course.find_children("*","Node3D",true,false):
@@ -305,7 +354,8 @@ func build_course() -> void:
 	remote_horses.clear()
 	remote_snapshots.clear()
 	obstacles.clear()
-	rng.seed=4829+track*719
+	rng.seed=4829+track*719+(race_attempt*227 if not online else race_id*227)
+	apply_weather()
 	var ground_colors: Array[Color]=[Color("#74894d"),Color("#b39a66"),Color("#b7d0dc"),Color("#74894d"),Color("#718090")]
 	var road_colors: Array[Color]=[Color("#c1a477"),Color("#d4b389"),Color("#a9b9c5"),Color("#c6a077"),Color("#626b73")]
 	grass=mat(ground_colors[track])
@@ -354,6 +404,7 @@ func build_course() -> void:
 	terrain_mat.set_shader_parameter("use_normal",track!=1)
 	terrain_mat.set_shader_parameter("tile_size",2.9)
 	terrain_mat.set_shader_parameter("snow",0.82 if track==2 else 0.0)
+	terrain_mat.set_shader_parameter("wetness",0.65 if track==3 else 0.0)
 	var road_surface:=ShaderMaterial.new()
 	road_surface.shader=preload("res://land.gdshader")
 	road_surface.set_shader_parameter("base_color",[Color("#fff2d8"),Color("#f3d1a0"),Color("#f0f3f8"),Color("#fff2ce"),Color("#959ca2")][track])
@@ -363,6 +414,7 @@ func build_course() -> void:
 	road_surface.set_shader_parameter("tile_size",4.3)
 	road_surface.set_shader_parameter("use_normal",true)
 	road_surface.set_shader_parameter("grain",0.28)
+	road_surface.set_shader_parameter("wetness",0.75 if track==3 else 0.0)
 	mesh_node(course,st.commit(),Vector3.ZERO,terrain_mat)
 	mesh_node(course,rt.commit(),Vector3.ZERO,road_surface)
 	# Roadside pennants and scenic objects.
@@ -390,7 +442,7 @@ func build_course() -> void:
 	water.shader=preload("res://water.gdshader")
 	var logmat:=mat(Color("#5c4026"))
 	for d in range(65,int(LENGTHS[track])-60,32-track*3):
-		var section:=int(d/23)%8
+		var section:=(int(d/23)+(race_attempt if not online else race_id)%8)%8
 		var safe_x:= -4.6 if section%2==0 else 4.6
 		if section==0 or section==1 or section==4:
 			for lane in [-5,-2.5,0,2.5,5]:
@@ -431,7 +483,9 @@ func build_course() -> void:
 			coin.rotation.x=0.0
 			obstacles.append({"d":td,"x":tx,"kind":"coin","node":coin,"used":false,"width":0.78})
 	build_gate(12.0,felt,roof,bark,false)
+	add_race_line(12.0,false)
 	build_gate(LENGTHS[track],felt,roof,bark,true)
+	add_race_line(LENGTHS[track],true)
 	build_festival(felt,bark)
 	for d in range(100,int(LENGTHS[track]),250):
 		for side in [-1,1]:
@@ -477,11 +531,20 @@ func build_course() -> void:
 	pm.scale_min=0.5
 	pm.scale_max=1.4
 	particle.process_material=pm
-	var dp:=SphereMesh.new()
-	dp.radius=0.14
-	dp.height=0.28
+	var dp:=QuadMesh.new()
+	dp.size=Vector2(0.55,0.55)
 	var dm:=mat(Color(0.68,0.54,0.36,0.35))
 	dm.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+	dm.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	var cloud:=GradientTexture2D.new()
+	var ramp:=Gradient.new()
+	ramp.colors=PackedColorArray([Color(1,1,1,0.75),Color(1,1,1,0)])
+	cloud.gradient=ramp
+	cloud.fill=GradientTexture2D.FILL_RADIAL
+	cloud.fill_from=Vector2(0.5,0.5)
+	cloud.fill_to=Vector2(1,0.5)
+	dm.albedo_texture=cloud
 	dp.material=dm
 	particle.draw_pass_1=dp
 	particle.emitting=false
@@ -500,6 +563,12 @@ func build_course() -> void:
 	jump_buffer=0
 	jump_held=false
 	jumps_cleared=0
+	crashes=0
+	peak_speed=0
+	strafe_velocity=0
+	last_count=4
+	last_rank=1
+	rank_flash=0
 	position_horses(0.0,0.0)
 
 func land_height(x:float,d:float)->float:
@@ -570,7 +639,7 @@ func build_tree(p:Vector3,_pine:Material,_bark:Material)->void:
 
 func set_model_range(n:Node,limit:float)->void:
 	if n is GeometryInstance3D:
-		n.visibility_range_end=limit
+		n.visibility_range_end=limit*[0.68,1.0,1.18][quality_mode]
 		n.visibility_range_end_margin=12.0
 	for c in n.get_children():
 		set_model_range(c,limit)
@@ -886,6 +955,12 @@ func build_ui()->void:
 	horse_details.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	horse_details.modulate=Color("#e9bb79")
 	col.add_child(horse_details)
+	profile_text=Label.new()
+	profile_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	profile_text.add_theme_font_size_override("font_size",15)
+	profile_text.modulate=Color("#e9bb79")
+	col.add_child(profile_text)
+	profile_text.hide()
 	rider_choice=OptionButton.new()
 	rider_choice.custom_minimum_size=Vector2(0,42)
 	for i in range(RIDER_NAMES.size()):
@@ -972,6 +1047,15 @@ func build_ui()->void:
 	fs.pressed.connect(func():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN))
 	settings_box.add_child(fs)
+	var quality:=OptionButton.new()
+	for text in ["ГРАФИК  /  БАГА","ГРАФИК  /  ТЭНЦВЭРТЭЙ","ГРАФИК  /  ӨНДӨР"]:quality.add_item(text)
+	quality.select(quality_mode)
+	quality.item_selected.connect(func(i:int):
+		quality_mode=i
+		sun_light.shadow_enabled=i>0
+		weather_fx.amount=[100,220,360][i]
+		build_course())
+	settings_box.add_child(quality)
 	var audio:=HSlider.new()
 	audio.min_value=0
 	audio.max_value=100
@@ -984,7 +1068,7 @@ func build_ui()->void:
 	var controls:=Label.new()
 	controls.text="← →  Чиглэл   /   ↑ Хурд
 SPACE  Үсрэх   /   SHIFT Эрч
-ESC  Түр зогсоох"
+ESC  Түр зогсоох   /   V  Камер"
 	settings_box.add_child(controls)
 	menu_back=Button.new()
 	menu_back.text="‹  ҮНДСЭН ЦЭС"
@@ -1089,7 +1173,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="CINEMATIC GOLD  /  V9"
+	edition.text="CINEMATIC GOLD  /  V12"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1126,6 +1210,8 @@ func open_gold_section(i:int)->void:
 	menu_sub.text=["КАРЬЕР  /  НААДАМ СОНГОХ","ШУУД УРАЛДААН","ОНЛАЙН  /  HOST & JOIN","МОРЬ, УНААЧ СОНГОХ","ТОХИРГОО"][i]
 	horse_choice.visible=i in [0,1,2,3]
 	horse_details.visible=horse_choice.visible
+	profile_text.visible=i in [0,1]
+	refresh_profile()
 	rider_choice.visible=horse_choice.visible
 	course_choice.visible=i in [0,1,2]
 	play_button.visible=i in [0,1,2]
@@ -1155,7 +1241,7 @@ func toggle_pause()->void:
 		panel.show()
 		menu_title.hide()
 		menu_sub.text="ТҮР ЗОГССОН"
-		for c in [horse_choice,horse_details,rider_choice,course_choice,online_row,settings_box,net_status]:c.hide()
+		for c in [horse_choice,horse_details,rider_choice,course_choice,online_row,settings_box,net_status,profile_text]:c.hide()
 		play_button.show()
 		play_button.text="ҮРГЭЛЖЛҮҮЛЭХ  →"
 	elif state=="paused":
@@ -1188,13 +1274,15 @@ func select_track(i:int)->void:
 	game_hud.route_offsets.clear()
 	build_course()
 	place_camera(0,true)
-	menu_sub.text=NAMES[i]+"  •  Талын салхийг гүйц."
+	menu_sub.text=NAMES[i]+"  •  "+WEATHER_NAMES[i]
+	refresh_profile()
 
 func request_start()->void:
 	if state=="paused":
 		toggle_pause()
 		return
 	if not online:
+		race_attempt+=1
 		if advance_pending:
 			track=mini(track+1,4)
 			course_choice.select(track)
@@ -1226,7 +1314,10 @@ func start()->void:
 	menu_title.hide()
 
 func place_camera(delta:float,instant:bool=false)->void:
-	var p:=player.position+Vector3(0,2.4-air,4.5)
+	if not is_instance_valid(player):return
+	var distances:=[4.9,7.0,3.45]
+	var elevations:=[2.65,3.6,1.95]
+	var p:=player.position+Vector3(-strafe_velocity*0.055,elevations[camera_style]-air,distances[camera_style]+speed*0.055)
 	if state=="menu":
 		p=player.position+Vector3(-3.8,1.8,-3.4)
 	if instant:
@@ -1236,8 +1327,10 @@ func place_camera(delta:float,instant:bool=false)->void:
 	if state=="menu":
 		camera.look_at(player.position+Vector3(1.90,1.40,-1.75),Vector3.UP)
 	else:
-		camera.look_at(player.position+Vector3(0,1.5-air,-9.2),Vector3.UP)
-	camera.fov=lerpf(camera.fov,58.0 if state=="menu" else 64+speed*0.25,clampf(delta*4,0,1))
+		camera.look_at(player.position+Vector3(strafe_velocity*0.16,1.5-air,-9.2),Vector3.UP)
+		if camera_impact>0.01:
+			camera.position+=Vector3(sin(clock*59),cos(clock*43),0)*camera_impact*0.04
+	camera.fov=lerpf(camera.fov,58.0 if state=="menu" else 62+speed*0.43,clampf(delta*4,0,1))
 	if instant and state=="menu":
 		camera.fov=58
 
@@ -1258,6 +1351,9 @@ func _input(event:InputEvent)->void:
 		if state=="race" and (event.keycode in [KEY_SPACE,KEY_J] or event.physical_keycode in [KEY_SPACE,KEY_J]):
 			jump_buffer=0.25
 			get_viewport().set_input_as_handled()
+			return
+		if event.keycode==KEY_V and state=="race":
+			camera_style=(camera_style+1)%3
 			return
 		if event.keycode==KEY_ESCAPE:
 			if state=="race" and not online:
@@ -1292,6 +1388,11 @@ func _process(delta:float)->void:
 				_submit_snapshot.rpc_id(1,race_id,distance,lateral,air,speed,state=="result",horse_variant,rider_variant)
 		update_remote(delta)
 	place_camera(delta)
+	camera_impact=move_toward(camera_impact,0.0,delta*5)
+	if is_instance_valid(weather_fx):
+		weather_fx.position=camera.position+Vector3(0,3,-8)
+		weather_fx.emitting=state=="race" and track in [2,3]
+	if is_instance_valid(sound):sound.update(delta,speed,air,track,state=="race" and countdown<=0)
 	for o in obstacles:
 		if o.kind=="coin" and not o.used and absf(o.d-distance)<100:
 			o.node.rotate_y(delta*2)
@@ -1391,7 +1492,11 @@ func rival_step(h:Node3D,dt:float)->void:
 func race_step(delta:float)->void:
 	if countdown>0:
 		countdown-=delta
-		notice.text=str(ceili(countdown)) if countdown>0 else "ЯВ!"
+		var current:=maxi(0,ceili(countdown))
+		if current<last_count:
+			sound.effect("go" if current==0 else "count",-8)
+			last_count=current
+		notice.text=str(current) if countdown>0 else "ЯВ!"
 		return
 	clock+=delta
 	var turn:=float(Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D))-float(Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A))
@@ -1404,9 +1509,13 @@ func race_step(delta:float)->void:
 		target=minf(target,5.5)
 	if Input.is_physical_key_pressed(KEY_DOWN):
 		target=4.0
+	var slope:=clampf((height(distance+3)-height(distance))/3.0,-0.25,0.25)
+	target-=slope*2.0
 	speed=move_toward(speed,minf(target,MAX_SPEED),delta*(2.2 if target>speed else 3.8))
+	peak_speed=maxf(peak_speed,speed)
 	energy=clampf(energy+delta*(-10.0 if boost else (2.8 if horse_variant==1 and not online else 2.0)),0,100)
-	lateral=clampf(lateral+turn*delta*(2.5+speed*0.10),-7,7)
+	strafe_velocity=move_toward(strafe_velocity,turn*(2.5+speed*0.10),delta*(9.0 if track!=3 else 6.5))
+	lateral=clampf(lateral+strafe_velocity*delta,-7,7)
 	if absf(lateral)>6.6:
 		speed*=1-delta
 	jump_cooldown=maxf(0,jump_cooldown-delta)
@@ -1423,32 +1532,41 @@ func race_step(delta:float)->void:
 		jump_cooldown=1.15
 		vert=JUMP_SPEED
 		air=0.01
+		sound.effect("jump",-10)
 	if air>0:
 		vert-=GRAVITY*delta
 		air=maxf(0,air+vert*delta)
 		if air<=0:
 			vert=0
+			sound.effect("land",-8)
+			camera_impact=0.6
 	var old:=distance
 	distance+=speed*delta
 	for o in obstacles:
 		if o.kind=="moving":
 			o.x=sin(clock*1.9+o.d)*5.15
 			o.node.position.x=curve(o.d)+o.x
+			o.node.rotation.z=sin(clock*1.9+o.d)*0.85
 		if o.used or o.d<old-0.8 or o.d>distance+0.8 or absf(o.x-lateral)>float(o.get("width",0.95)):
 			continue
 		if o.kind=="coin":
 			score+=1
 			energy=minf(100,energy+3)
 			notice.text="+1 ШАГАЙ"
+			sound.effect("pickup",-10)
 		elif o.kind=="boost":
 			energy=minf(100,energy+38)
 			speed=minf(speed+1.0,MAX_SPEED)
 			notice.text="ЭРЧ ХҮЧ!"
+			sound.effect("pickup",-7,0.77)
 		elif maxf(prev_air,air)<(0.45 if o.kind=="water" else (0.65 if o.kind=="log" else 1.30)):
 			speed*=0.27
 			energy=maxf(0,energy-15)
 			penalty=1.8
 			notice.text="СААД!  −15 ЭРЧ"
+			crashes+=1
+			camera_impact=1.2
+			sound.effect("impact",-6)
 		else:
 			jumps_cleared+=1
 			notice.text="САЙН ҮСРЭЛТ!"
@@ -1471,7 +1589,13 @@ func race_step(delta:float)->void:
 	if toast_time<=0 and clock>0.8:
 		notice.text=""
 	hud.text="ХҮЛЭГ  /  %s\n%02d КМ/Ц    БАЙР %d/%d    ЗАМ %d%%    ЭРЧ %d%%    ШАГАЙ %d"%[NAMES[track],roundi(speed*3.6),rank,(remote_horses.size()+1 if online else rivals.size()+1),mini(100,roundi(distance/LENGTHS[track]*100)),roundi(energy),score]
+	if rank!=last_rank:
+		rank_flash=1.2
+		last_rank=rank
+	rank_flash=maxf(0,rank_flash-delta)
 	game_hud.rank=rank
+	game_hud.rank_flash=rank_flash
+	game_hud.weather_name=WEATHER_NAMES[track]
 	game_hud.racers=(remote_horses.size()+1 if online else rivals.size()+1)
 	game_hud.elapsed=clock
 	game_hud.speed=speed
@@ -1513,6 +1637,14 @@ func race_step(delta:float)->void:
 		menu_title.text="ТҮРҮҮ МОРЬ!" if rank==1 else "%d-Р БАЙР"%rank
 		menu_title.add_theme_font_size_override("font_size",54)
 		menu_sub.text="%s  •  %.1f СЕК  •  %d ШАГАЙ"%[NAMES[track],clock,score]
+		profile_text.show()
+		profile_text.text="ДЭЭД ХУРД %.1f км/ц  ·  ҮСРЭЛТ %d  ·  СААД %d"%[peak_speed*3.6,jumps_cleared,crashes]
+		sound.effect("go",-9,1.18)
+		if not online:
+			var record:bool=profile.finish(track,rank,clock,score)
+			profile.save_file()
+			profile_text.text+="
++%d ШАГАЙ  ·  НИЙТ %d%s"%[profile.last_reward,profile.tokens,"  ·  ШИНЭ РЕКОРД" if record else ""]
 		play_button.text="ДАХИН УРАЛДАХ  →"
 		if career and not online and rank<=3 and track<4:
 			unlock=maxi(unlock,track+1)
@@ -1684,3 +1816,61 @@ func update_remote(delta:float)->void:
 		h.position=h.position.lerp(dest,clampf(delta*15.0,0,1))
 		h.rotation.y=-atan2(curve(d+2)-curve(d),2)
 		h.animate(delta,float(p.v),float(p.j)>0,0.0)
+
+func refresh_profile()->void:
+	if not is_instance_valid(profile_text):return
+	var record:="—"
+	if profile.best.has(str(track)):record="%.1f с"%float(profile.best[str(track)])
+	profile_text.text="ШАГАЙ %d   ·   ЦОМ %d   ·   РЕКОРД %s"%[profile.tokens,profile.medals,record]
+
+func create_weather_fx()->void:
+	weather_fx=CPUParticles3D.new()
+	add_child(weather_fx)
+	weather_fx.amount=220
+	weather_fx.lifetime=1.8
+	weather_fx.local_coords=true
+	weather_fx.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+	weather_fx.emission_box_extents=Vector3(13,4,18)
+	weather_fx.direction=Vector3(0.12,-1,0.04)
+	weather_fx.spread=7
+	weather_fx.gravity=Vector3(0,-2,0)
+	weather_fx.emitting=false
+
+func apply_weather()->void:
+	if not is_instance_valid(sun_light):return
+	var colors:=[Color("#fff0cf"),Color("#ffd29b"),Color("#d9eaff"),Color("#b4c8d6"),Color("#ffc17e")]
+	var ambient:=[Color("#d1e6f1"),Color("#ebd5b5"),Color("#d4e3f2"),Color("#becbd4"),Color("#d9ad84")]
+	sun_light.light_color=colors[track]
+	sun_light.light_energy=[0.90,1.05,0.72,0.42,0.95][track]
+	sun_light.rotation_degrees=Vector3([-41,-51,-29,-46,-16][track],-36,0)
+	sky_env.ambient_light_color=ambient[track]
+	sky_env.ambient_light_energy=[0.37,0.40,0.47,0.58,0.43][track]
+	sky_env.fog_density=[0.0015,0.0027,0.0045,0.006,0.0024][track]
+	sky_env.fog_light_color=ambient[track]
+	sky_material.set_shader_parameter("weather_tint",colors[track])
+	sky_material.set_shader_parameter("overcast",0.75 if track==3 else (0.34 if track==2 else 0.0))
+	sky_material.set_shader_parameter("golden",0.75 if track==4 else 0.0)
+	sound.weather(track)
+	if track in [2,3]:
+		var m:=StandardMaterial3D.new()
+		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+		m.albedo_color=Color(0.95,0.98,1,0.68 if track==2 else 0.42)
+		var mesh:=QuadMesh.new()
+		mesh.size=Vector2(0.055,0.055) if track==2 else Vector2(0.012,0.28)
+		mesh.material=m
+		weather_fx.mesh=mesh
+		weather_fx.initial_velocity_min=1.6 if track==2 else 9.0
+		weather_fx.initial_velocity_max=3.0 if track==2 else 12.0
+	else:
+		weather_fx.emitting=false
+
+func add_race_line(d:float,finish:bool)->void:
+	var gold:=mat(Color("#e1bf77"))
+	var white:=mat(Color("#f6ead7"))
+	var dark:=mat(Color("#45362b"))
+	for row in range(2):
+		for i in range(28):
+			var x:=curve(d)+(float(i)-13.5)*0.52
+			box(course,Vector3(x,height(d)+0.125,-d+float(row)*0.30),Vector3(0.52,0.018,0.30),white if (i+row)%2==0 else (dark if finish else gold))

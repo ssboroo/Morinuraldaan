@@ -8,6 +8,7 @@ uniform float grain = 0.16;
 uniform bool use_normal = false;
 uniform float snow = 0.0;
 uniform bool road_mode=false;
+uniform float wetness=0.0;
 varying vec3 world;
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
@@ -29,7 +30,8 @@ void fragment(){
 		surf*=mix(0.81,1.08,worn);
 	}
 	ALBEDO=mix(surf,vec3(0.84,0.91,0.97)*(0.84+broad*0.18),snow);
-	ROUGHNESS=0.90;
+	ALBEDO*=mix(1.0,0.63,wetness);
+	ROUGHNESS=mix(0.90,0.42,wetness);
 	if(use_normal){
 		NORMAL_MAP=texture(normal_texture,uv).rgb;
 		NORMAL_MAP_DEPTH=0.65;

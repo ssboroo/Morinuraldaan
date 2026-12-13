@@ -322,6 +322,8 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 		anim.speed_scale = 1.0 if speed<0.8 or airborne else clampf(speed/13.0,0.7,1.6)
 		anim.advance(delta)
 		stabilize_tail()
+		if airborne:
+			pose_jump(vertical_speed)
 	trunk.position.y = absf(sin(elapsed))*0.04*intensity
 	trunk.rotation.z = lerpf(trunk.rotation.z,-turn*0.18,delta*7.0)
 	trunk.rotation.x = lerpf(trunk.rotation.x,clampf(vertical_speed*0.035,-0.28,0.28) if airborne else sin(elapsed)*0.02*intensity,clampf(delta*12,0,1))
@@ -368,3 +370,25 @@ func stabilize_tail()->void:
 		var angle:=rest.angle_to(current)
 		if angle>0.22:
 			horse_skeleton.set_bone_pose_rotation(id,rest.slerp(current,0.22/angle))
+
+# Jump-specific leg articulation layered over the retargeted gallop.
+# Bone-local axis is derived from the bind pose instead of assuming its roll.
+func pose_jump(vertical_speed:float)->void:
+	if not horse_skeleton:return
+	var tuck:=clampf(1.0-absf(vertical_speed)/4.8,0.0,1.0)
+	tuck=smoothstep(0.0,1.0,tuck)*0.72
+	for side in ["L","R"]:
+		jump_joint("Front_Upper_"+side,-0.58,tuck)
+		jump_joint("Front_Lower_"+side,0.98,tuck)
+		jump_joint("Front_Cannon_"+side,0.32,tuck)
+		jump_joint("Hind_Upper_"+side,0.22,tuck)
+		jump_joint("Hind_Lower_"+side,-0.52,tuck)
+		jump_joint("Hind_Cannon_"+side,0.26,tuck)
+func jump_joint(name:String,radians:float,weight:float)->void:
+	var id:=horse_skeleton.find_bone(name)
+	if id<0:return
+	var axis:Vector3=horse_skeleton.get_bone_global_rest(id).basis.inverse()*Vector3.RIGHT
+	var rest:=horse_skeleton.get_bone_rest(id).basis.get_rotation_quaternion()
+	var desired:=rest*Quaternion(axis.normalized(),radians)
+	var current:=horse_skeleton.get_bone_pose_rotation(id)
+	horse_skeleton.set_bone_pose_rotation(id,current.slerp(desired,weight))

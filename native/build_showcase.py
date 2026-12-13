@@ -2,11 +2,13 @@
 New models are parsed at runtime from GLB to avoid cross-version import binaries.
 """
 from pathlib import Path
-import struct, hashlib
+import struct, hashlib, subprocess, sys
 root=Path(__file__).resolve().parent
+if not (root/'audio'/'score.pcm').exists():
+ subprocess.run([sys.executable,str(root/'generate_audio.py')],check=True)
 old=root.parent/'dist'/'Khuleg-Custom-V7.exe'
-out=root.parent/'dist'/'Khuleg-Cinematic-Gold-V11.exe'
-pack=root.parent/'dist'/'Khuleg-Cinematic-Gold-V11.pck'
+out=root.parent/'dist'/'Khuleg-AAA-Draft-V12.exe'
+pack=root.parent/'dist'/'Khuleg-AAA-Draft-V12.pck'
 def align(n):return (n+15)&~15
 with old.open('rb') as f:
  f.seek(-12,2);length=struct.unpack('<Q',f.read(8))[0];assert f.read(4)==b'GDPC'
@@ -19,8 +21,10 @@ with old.open('rb') as f:
   if name.endswith(('.gd.remap','.gdc')) or name=='main.tscn.remap' or name.startswith('.godot/exported/'):continue
   f.seek(start+base+offset);blob=f.read(size);assert hashlib.md5(blob).digest()==digest,name;data[name]=blob
  f.seek(0);exe=bytearray(f.read(start))
-for name in ['race.gd','horse.gd','model_scale.gd','deel.gd','derby_hud.gd','main.tscn','logo.png','gold_menu.jpg','assets/custom/fallen_log.glb','assets/custom/broken_fence.glb','assets/custom/naadam_banner.glb','assets/custom/mountain.glb','assets/custom/grandstand.glb','assets/custom/shagai.glb']:
+for name in ['race.gd','horse.gd','race_audio.gd','career_profile.gd','sky.gdshader','land.gdshader','model_scale.gd','deel.gd','derby_hud.gd','main.tscn','logo.png','gold_menu.jpg','assets/custom/fallen_log.glb','assets/custom/broken_fence.glb','assets/custom/naadam_banner.glb','assets/custom/mountain.glb','assets/custom/grandstand.glb','assets/custom/shagai.glb']:
  data[name]=(root/name).read_bytes()
+for pcm in (root/'audio').glob('*.pcm'):
+ data['audio/'+pcm.name]=pcm.read_bytes()
 # Build format-v2 directory, relative file offsets and per-file digests.
 directory=bytearray();payload=bytearray()
 for name,blob in sorted(data.items()):

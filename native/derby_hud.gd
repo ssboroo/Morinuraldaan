@@ -1,5 +1,7 @@
 extends Control
 var rank:=1
+var rank_flash:=0.0
+var weather_name:=""
 var racers:=8
 var elapsed:=0.0
 var speed:=0.0
@@ -37,7 +39,7 @@ func _draw()->void:
 	var h:=size.y
 	if w<300 or h<250:return
 	# Minimal broadcast composition: floating typography, no opaque panels.
-	label("%02d"%rank,Vector2(38,78),62,gold,serif)
+	label("%02d"%rank,Vector2(38,78),62+int(rank_flash*4),gold,serif)
 	label("/ %02d"%racers,Vector2(124,71),29,white,serif)
 	label("БАЙР",Vector2(126,94),12,muted)
 	draw_line(Vector2(40,104),Vector2(118,104),gold,2,true)
@@ -50,7 +52,7 @@ func _draw()->void:
 	for t in marker_data:
 		draw_circle(Vector2(lerpf(x0,x1,t),63),3,white)
 	draw_circle(Vector2(lerpf(x0,x1,progress),63),5,gold)
-	centered("%.2f КМ · БАРИА ХҮРТЭЛ"%maxf(0,remaining/1000.0),w/2,84,12,muted)
+	centered("%.2f КМ · %s"%[maxf(0,remaining/1000.0),weather_name],w/2,84,12,muted)
 	var total:=int(elapsed)
 	var time_text:="%02d:%02d.%02d"%[total/60,total%60,int(fmod(elapsed,1.0)*100)]
 	label(time_text,Vector2(w-42-serif.get_string_size(time_text,HORIZONTAL_ALIGNMENT_LEFT,-1,39).x,69),39,white,serif)
@@ -86,5 +88,5 @@ func _draw()->void:
 	for y in range(3):
 		for x in range(4):
 			draw_rect(Rect2(end+Vector2(x*4,y*4-14),Vector2(4,4)),white if (x+y)%2==0 else Color("#161616"))
-	centered("SPACE   ҮСРЭХ     ·     SHIFT   ЭРЧ",w/2,h-33,14,gold if jumping else white)
+	centered("SPACE   ҮСРЭХ     ·     SHIFT   ЭРЧ     ·     V   КАМЕР",w/2,h-33,14,gold if jumping else white)
 	label("◆ %02d"%tokens,Vector2(w-101,h-205),14,gold)
