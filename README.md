@@ -91,3 +91,10 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - The V9 supplied GLB assets are unchanged; V9 asset archive is compatible. Cinematic Gold menu and HUD retained.
 - New scale regression: `--scale-test` checks calibrated dimensions and pelvis/foot positions of all horses in the first race.
 - Windows PE is packaged from the established Godot 4.4.1 template; testing runs headlessly with 4.7.2. Windows native display and GPU performance are not verified here.
+
+## V11 — Proportion-preserving models
+
+- Static imported props now use uniform XYZ scale, normalized from one chosen target dimension. The model's original aspect ratio is never changed by placement. Gate scales by width, other props by height or width appropriate to their intended use. Grandstands are repeated modules rather than stretched crowds; logs and fences are repeated natural-size sections.
+- Custom horse restores its original source proportions by applying the inverse of the initial 0.96/1.33/1.50 mesh-fitting factors, keeping its previous world height. Rider pelvis raised from 1.42 m to 1.70 m above ground, saddle scaled uniformly and positioned separately under the pelvis. Rider size 1.692 m standing-equivalent. Existing synchronized spine, reins, stirrups and animations preserved.
+- New scale regression explicitly verifies equal X/Y/Z scale on every placed static model, in addition to dimensions and mounted pelvis clearance. Jump, AI, smoke and UI regressions are unchanged.
+- Windows executable: Khuleg-Cinematic-Gold-V11.exe. Existing V9 optional model archive remains compatible. Actual mounted asset render checked from front and side; Windows native rendering and FPS are not verified in this environment.

@@ -207,7 +207,7 @@ func _ready() -> void:
 				var b:=Scale.bounds(n)
 				var expected:Vector3=n.get_meta("size_m")
 				assert((b.size*n.scale-expected).length()<0.02)
-				assert(n.scale.x>0 and n.scale.y>0 and n.scale.z>0)
+				assert(n.scale.x>0 and absf(n.scale.x-n.scale.y)<0.0001 and absf(n.scale.y-n.scale.z)<0.0001)
 				checked+=1
 		start()
 		countdown=0
@@ -219,9 +219,10 @@ func _ready() -> void:
 			var sk:Skeleton3D=h.human_skeleton
 			var hip:Vector3=h.trunk.to_local(sk.to_global(sk.get_bone_global_pose(sk.find_bone("Hips")).origin))
 			assert(hip.distance_to(h.mount.position)<0.13)
+			assert(hip.y>1.55)
 			for name in ["Foot_L","Foot_R"]:
 				var foot:Vector3=h.trunk.to_local(sk.to_global(sk.get_bone_global_pose(sk.find_bone(name)).origin))
-				assert(absf(foot.x)>0.22 and foot.y>0.5 and foot.y<1.25)
+				assert(absf(foot.x)>0.22 and foot.y>0.5 and foot.y<1.5)
 		print("SCALE TEST: ",checked," calibrated props, ",rivals.size()+1," mounted riders")
 		get_tree().quit(0 if checked>50 else 5)
 	if "--ui-test" in OS.get_cmdline_user_args():
@@ -439,7 +440,7 @@ func build_course() -> void:
 				continue
 			var ridge:Node3D=ridge_scene.instantiate()
 			course.add_child(ridge)
-			Scale.fit(ridge,Vector3(side*190,height(d)+land_height(side*190,float(d))-9,-d),Vector3(170,62 if track==2 else 46,185),rng.randf_range(-0.3,0.3))
+			Scale.fit(ridge,Vector3(side*190,height(d)+land_height(side*190,float(d))-9,-d),Vector3(185 if track!=2 else 235,0,0),rng.randf_range(-0.3,0.3),0)
 			set_model_range(ridge,720.0)
 
 	player=Horse.new()
@@ -587,19 +588,21 @@ func real_log(p:Vector3,broken:bool=false)->Node3D:
 		var group:=Node3D.new()
 		course.add_child(group)
 		group.position=p
-		for i in range(3):
+		var count:=9 if broken else 6
+		var pitch:=14.6/float(count)
+		for i in range(count):
 			var piece:Node3D=prefab.instantiate()
 			group.add_child(piece)
-			Scale.fit(piece,Vector3(-4.8+i*4.8,0,0),Vector3(4.8,0.65,0.71))
+			Scale.fit(piece,Vector3(-7.3+pitch*(i+0.5),0,0),Vector3(pitch,0,0),0.0,0)
 			set_model_range(piece,145.0)
 		return group
 	var holder:=Node3D.new()
 	course.add_child(holder)
 	holder.position=p
-	for i in range(4):
+	for i in range(10):
 		var n:=LOG_MODEL.instantiate() as Node3D
 		holder.add_child(n)
-		Scale.fit(n,Vector3(-5.35+i*3.55,0,0),Vector3(3.55,0.65,0.75))
+		Scale.fit(n,Vector3(-6.57+i*1.46,0,0),Vector3(1.46,0,0),0.0,0)
 		set_model_range(n,150.0)
 	return holder
 
@@ -609,7 +612,7 @@ func build_ger(p:Vector3,_felt:Material,_roof:Material,_bark:Material)->void:
 	var n:=prefab.instantiate() as Node3D
 	course.add_child(n)
 	var diameter:=rng.randf_range(5.2,6.2)
-	Scale.fit(n,p,Vector3(diameter,diameter*0.48,diameter),rng.randf_range(-0.6,0.6))
+	Scale.fit(n,p,Vector3(diameter,0,0),rng.randf_range(-0.6,0.6),0)
 	set_model_range(n,220.0)
 
 
@@ -634,12 +637,13 @@ func build_gate(d:float,_felt:Material,_roof:Material,_bark:Material,finish:bool
 		var prefab:PackedScene=load("res://assets/custom/gate.glb")
 		var gate:=prefab.instantiate() as Node3D
 		course.add_child(gate)
-		Scale.fit(gate,Vector3(x,y,-d),Vector3(19.0+track*1.2,6.5+track*0.55,2.1))
+		Scale.fit(gate,Vector3(x,y,-d),Vector3(16.2+track*0.65,0,0),0.0,0)
 		var label:=Label3D.new()
 		label.text="БАРИА" if finish else "ГАРАА"
 		label.font_size=90
 		label.pixel_size=0.008
-		label.position=Vector3(x,y+5.45+track*0.45,-d+1.12)
+		var gate_size:Vector3=gate.get_meta("size_m")
+		label.position=Vector3(x,y+gate_size.y*0.72,-d+gate_size.z/2+0.04)
 		label.modulate=Color("#fff2a2")
 		course.add_child(label)
 		return
@@ -703,10 +707,12 @@ func build_festival(felt:Material,bark:Material)->void:
 			var center:=Vector3(curve(z)+side*12.5,height(z),-z)
 			var stand_scene:=custom_scene("grandstand")
 			if stand_scene:
-				var stand:Node3D=stand_scene.instantiate()
-				course.add_child(stand)
-				Scale.fit(stand,center+Vector3(side*5.0,0,0),Vector3(20.0+track*2.5,5.6+track*0.25,7.5),-side*PI/2)
-				set_model_range(stand,240.0)
+				for segment in range(2 if track<4 else 3):
+					var stand:Node3D=stand_scene.instantiate()
+					course.add_child(stand)
+					var dz:=float(segment-1)*13.2
+					Scale.fit(stand,Vector3(curve(z-dz)+side*15.0,height(z-dz),-z+dz),Vector3(13.0,0,0),-side*PI/2,0)
+					set_model_range(stand,240.0)
 			else:
 				for tier in range(3):
 					box(course,center+Vector3(side*tier*1.4,0.35+tier*0.6,0),Vector3(1.65,0.7,16.0),blue if tier%2==0 else red)

@@ -5,8 +5,8 @@ from pathlib import Path
 import struct, hashlib
 root=Path(__file__).resolve().parent
 old=root.parent/'dist'/'Khuleg-Custom-V7.exe'
-out=root.parent/'dist'/'Khuleg-Cinematic-Gold-V10.exe'
-pack=root.parent/'dist'/'Khuleg-Cinematic-Gold-V10.pck'
+out=root.parent/'dist'/'Khuleg-Cinematic-Gold-V11.exe'
+pack=root.parent/'dist'/'Khuleg-Cinematic-Gold-V11.pck'
 def align(n):return (n+15)&~15
 with old.open('rb') as f:
  f.seek(-12,2);length=struct.unpack('<Q',f.read(8))[0];assert f.read(4)==b'GDPC'

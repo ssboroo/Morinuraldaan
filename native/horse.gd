@@ -9,7 +9,7 @@ var rider: Node3D
 var mount: Node3D
 var stirrups:Array[MeshInstance3D]=[]
 var stirrup_leathers:Array[MeshInstance3D]=[]
-var mount_z:=0.22
+var mount_z:=0.20
 var seat_rest_world:=Vector3.ZERO
 const HORSES = [
 	preload("res://assets/bay-horse.glb"),
@@ -91,7 +91,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	visual = horse_scene.instantiate()
 	trunk.add_child(visual)
 	visual.rotation.y = PI
-	visual.scale = Vector3.ONE * 0.90
+	visual.scale = Vector3(1.35/0.96,1.35/1.50,1.35/1.33) if user_horse else Vector3.ONE * 0.90
 	refine_horse_material(visual)
 	anim = find_animation(visual)
 	if anim:
@@ -109,7 +109,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 			seat_rest_world=trunk.to_local(horse_skeleton.to_global(seat_rest))
 	seat_height=[1.53,1.55,1.43,1.57][variant]
 	if custom_horse:
-		seat_height=1.42
+		seat_height=1.70
 	if variant!=1 and not ResourceLoader.exists("res://assets/custom/saddle.glb"):
 		ball(trunk,Vector3(0,seat_height-0.09,0.12),Vector3(0.52,0.10,0.52),leather)
 	mount=joint(trunk,Vector3(0,seat_height,mount_z))
@@ -118,8 +118,8 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	human=rider_scene.instantiate()
 	rider.add_child(human)
 	human.rotation.y=PI
-	human.scale=Vector3.ONE*0.90
-	human.position=Vector3(0,-0.819,0)
+	human.scale=Vector3.ONE*0.94
+	human.position=Vector3(0,-0.8554,0)
 	rider_anim=find_animation(human)
 	if rider_anim:
 		rider_anim.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
@@ -142,8 +142,8 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		var handcraft:Node3D=saddle_scene.instantiate()
 		saddle.add_child(handcraft)
 		handcraft.rotation.y=-PI/2
-		handcraft.scale=Vector3(0.42,0.35,0.56)
-		handcraft.position=Vector3(0,-0.32,0.0)
+		handcraft.scale=Vector3.ONE*0.49
+		handcraft.position=Vector3(0,-0.54,0.0) if user_horse else Vector3(0,-0.32,0.0)
 	else:
 		for side in [-1,1]:
 			var surf:=SurfaceTool.new()
@@ -350,7 +350,7 @@ func update_stirrups()->void:
 		var side:= -1.0 if foot.x<0 else 1.0
 		var pos:=foot+Vector3(side*0.015,-0.055,-0.035)
 		stirrups[i].position=pos
-		var from:=mount.position+Vector3(side*0.27,-0.12,0.02)
+		var from:=mount.position+Vector3(side*0.26,-0.25,0.02)
 		var to:=pos+Vector3(0,0.06,0)
 		var strap:=stirrup_leathers[i]
 		strap.position=(from+to)*0.5
