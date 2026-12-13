@@ -31,6 +31,9 @@ jobs:
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --editor --import --quit
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --smoke-test
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --jump-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --ai-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --ui-test
+          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --scale-test
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --export-release "Windows Desktop" ../dist/Khuleg.exe
           file dist/Khuleg.exe
       - uses: actions/upload-artifact@v4
