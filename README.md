@@ -108,3 +108,11 @@ Windows x64 self-contained showcase build: `dist/Khuleg-Showcase-V8.exe`.
 - Keeps the existing Godot Compatibility renderer and 1280×720 baseline. These are conservative defaults, not a claim of a measured FPS gain; actual frame-time profiling on target Windows hardware is still required.
 - Windows CI now runs the full existing regression set before export: `--smoke-test`, `--jump-test`, `--ai-test`, `--ui-test`, and `--scale-test`, `--quality-test`.
 - Windows x64 artifact: `Khuleg-Windows-x64` from the GitHub Actions run. The artifact is published only if every test and export step succeeds.
+
+
+## V12.1 — Free Ride Foundation
+
+- Adds a dedicated ЧӨЛӨӨТ УНАЛГА menu entry. It launches the selected existing course without a countdown, AI opponents, obstacle collisions, race finish or career unlock changes.
+- Free Ride retains the current horse/rider controls, acceleration, steering, stamina, jumping, camera and graphics presets. The course distance wraps to keep the ride going; Escape returns to the main menu.
+- Adds `--free-ride-test` to CI to check the mode remains active, AI riders stay hidden, course obstacles are disabled, and movement continues.
+- This is an endless ride over the existing authored race environments, not yet a seamless large-scale open world.
