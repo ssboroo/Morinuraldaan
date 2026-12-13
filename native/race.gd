@@ -292,6 +292,7 @@ func _ready() -> void:
 		speed=12.0
 		race_step(0.1)
 		assert(state=="result" and menu_section=="result")
+		assert(is_instance_valid(course.get_node_or_null("NaadamFinishConfetti")))
 		assert(menu_sub.text.contains("МЕДАЛЬ") or menu_sub.text.contains("БАРИА АМЖИЛТТАЙ"))
 		place_camera(0.2)
 		assert(camera.fov<61.0)
