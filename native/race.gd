@@ -59,6 +59,9 @@ var player: Node3D
 var rivals: Array[Node3D] = []
 var obstacles: Array[Dictionary] = []
 var camera: Camera3D
+var sun_light: DirectionalLight3D
+var quality_choice: OptionButton
+var quality_index:=1
 var hud: Label
 var notice: Label
 var panel: PanelContainer
@@ -116,6 +119,26 @@ var race_id := 0
 var online_started := false
 var network_test := false
 
+func apply_graphics_quality(save_setting:bool=true)->void:
+	# 0 = Low, 1 = Optimized, 2 = High. All modes keep the Compatibility renderer.
+	var shadow_sizes: Array[int]=[1024,2048,4096]
+	var shadow_ranges: Array[float]=[65.0,115.0,155.0]
+	var camera_ranges: Array[float]=[500.0,900.0,1200.0]
+	var fps_caps: Array[int]=[45,60,120]
+	if is_instance_valid(sun_light):
+		sun_light.shadow_enabled=quality_index>0
+		sun_light.directional_shadow_max_distance=shadow_ranges[quality_index]
+		RenderingServer.directional_shadow_atlas_set_size(shadow_sizes[quality_index],true)
+	if is_instance_valid(camera):
+		camera.far=camera_ranges[quality_index]
+	Engine.max_fps=fps_caps[quality_index]
+	if save_setting:
+		var cfg:=ConfigFile.new()
+		cfg.set_value("graphics","quality",quality_index)
+		cfg.save("user://settings.cfg")
+	if is_instance_valid(quality_choice) and quality_choice.selected!=quality_index:
+		quality_choice.select(quality_index)
+
 func mat(c: Color, rough := 0.85) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
@@ -154,12 +177,16 @@ func _ready() -> void:
 	var save:=ConfigFile.new()
 	if save.load("user://career.cfg")==OK:
 		unlock=clampi(int(save.get_value("career","unlocked",0)),0,4)
+	var settings:=ConfigFile.new()
+	if settings.load("user://settings.cfg")==OK:
+		quality_index=clampi(int(settings.get_value("graphics","quality",1)),0,2)
 	camera = Camera3D.new()
 	add_child(camera)
 	camera.fov=73
 	camera.far=900
 	camera.current=true
 	var sun:=DirectionalLight3D.new()
+	sun_light=sun
 	add_child(sun)
 	sun.rotation_degrees=Vector3(-41,-36,0)
 	sun.light_color=Color("#fff0cf")
@@ -192,6 +219,7 @@ func _ready() -> void:
 	sky_env.fog_sky_affect=0.0
 	sky_env.fog_density=0.0018
 	world.environment=sky_env
+	apply_graphics_quality(false)
 	multiplayer.peer_connected.connect(_peer_connected)
 	multiplayer.peer_disconnected.connect(_peer_disconnected)
 	multiplayer.connected_to_server.connect(_connected)
@@ -972,6 +1000,18 @@ func build_ui()->void:
 	fs.pressed.connect(func():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN))
 	settings_box.add_child(fs)
+	var quality_label:=Label.new()
+	quality_label.text="ГРАФИКИЙН ЧАНАР  /  ДАХИН АСААХ ШААРДАХГҮЙ"
+	settings_box.add_child(quality_label)
+	quality_choice=OptionButton.new()
+	quality_choice.add_item("БАГА  ·  45 FPS",0)
+	quality_choice.add_item("ОНОВЧТОЙ  ·  60 FPS",1)
+	quality_choice.add_item("ӨНДӨР  ·  120 FPS",2)
+	quality_choice.select(quality_index)
+	quality_choice.item_selected.connect(func(index:int):
+		quality_index=clampi(index,0,2)
+		apply_graphics_quality())
+	settings_box.add_child(quality_choice)
 	var audio:=HSlider.new()
 	audio.min_value=0
 	audio.max_value=100
