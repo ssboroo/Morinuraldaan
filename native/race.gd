@@ -266,6 +266,38 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		presentation.play_intro()
+	if "--v18-test" in OS.get_cmdline_user_args():
+		open_gold_section(3)
+		presentation._process(0.0)
+		var shop= presentation.showroom
+		assert(shop.detail_material_count>0 and shop.viewport3d.msaa_3d==Viewport.MSAA_4X)
+		var money:int=profile.tokens
+		shop.face_view()
+		assert(shop.focus_slot==1)
+		shop.toggle_lighting()
+		assert(shop.studio_day)
+		shop.cycle_gait()
+		assert(shop.gait_speed==3.0)
+		presentation.toggle_full_showroom()
+		presentation._process(0.0)
+		assert(presentation.full_showroom and not panel.visible and presentation.showroom.size.x>1000)
+		presentation.shop(1)
+		presentation.preview_tier(2)
+		assert(profile.tokens==money and presentation.showroom.preview_gear[1]==2)
+		presentation.toggle_full_showroom()
+		presentation._process(0.0)
+		assert(panel.visible and not presentation.full_showroom)
+		var progress=CareerProfile.new()
+		for i in range(5):progress.finish(i,1,50,0,10)
+		assert(progress.achievement_count()==5 and progress.total_clears==50)
+		var cfg_path="user://v18_achievement_test.cfg"
+		assert(progress.save_file(cfg_path)==OK)
+		var restored=CareerProfile.new()
+		restored.load_file(cfg_path)
+		assert(restored.best_rank.size()==5 and restored.total_clears==50)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(cfg_path))
+		print("V18: detailed coat, MSAA, full-screen showroom, tack preview, lighting and persistent achievements OK")
+		get_tree().quit()
 	if "--v17-test" in OS.get_cmdline_user_args():
 		var initial:Transform3D=player.transform
 		var tokens_before:int=profile.tokens
@@ -1309,12 +1341,12 @@ func build_gold_home(root:Control)->void:
 	home.add_child(fade)
 	var brand:=TextureRect.new()
 	var img:=Image.new()
-	if img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://logo.png"))==OK:
+	if img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://brand.png"))==OK:
 		brand.texture=ImageTexture.create_from_image(img)
-	elif ResourceLoader.exists("res://logo.png"):
-		brand.texture=load("res://logo.png")
-	brand.position=Vector2(55,42)
-	brand.size=Vector2(330,170)
+	elif ResourceLoader.exists("res://brand.png"):
+		brand.texture=load("res://brand.png")
+	brand.position=Vector2(43,22)
+	brand.size=Vector2(420,215)
 	brand.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	brand.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	brand.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -1354,7 +1386,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="LIVE CINEMA  /  V17"
+	edition.text="GOLDEN MANE  /  V18"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1593,6 +1625,9 @@ func _input(event:InputEvent)->void:
 			camera_style=(camera_style+1)%3
 			return
 		if event.keycode==KEY_ESCAPE:
+			if is_instance_valid(presentation) and presentation.full_showroom:
+				presentation.toggle_full_showroom()
+				return
 			if state=="replay":
 				end_replay()
 				return
@@ -1914,7 +1949,7 @@ func race_step(delta:float)->void:
 		profile_text.text="ДЭЭД ХУРД %.1f км/ц  ·  ҮСРЭЛТ %d  ·  СААД %d"%[peak_speed*3.6,jumps_cleared,crashes]
 		sound.effect("go",-9,1.18)
 		if not online:
-			var record:bool=profile.finish(track,rank,clock,score)
+			var record:bool=profile.finish(track,rank,clock,score,jumps_cleared)
 			var xp:int=profile.stable.record(horse_variant,rank,jumps_cleared)
 			profile.save_file()
 			profile_text.text+="  ·  +%d XP"%xp
@@ -2096,7 +2131,7 @@ func refresh_profile()->void:
 	if not is_instance_valid(profile_text):return
 	var record:="—"
 	if profile.best.has(str(track)):record="%.1f с"%float(profile.best[str(track)])
-	profile_text.text="ШАГАЙ %d   ·   ЦОМ %d   ·   РЕКОРД %s"%[profile.tokens,profile.medals,record]
+	profile_text.text="ШАГАЙ %d   ·   ЦОМ %d   ·   РЕКОРД %s\nАМЖИЛТ %d/6"%[profile.tokens,profile.medals,record,profile.achievement_count()]
 
 func create_weather_fx()->void:
 	weather_fx=CPUParticles3D.new()

@@ -266,6 +266,7 @@ func update_reins()->void:
 		if hand<0:
 			continue
 		var a:=trunk.to_local(human_skeleton.to_global(human_skeleton.get_bone_global_pose(hand).origin))
+		if not rider.visible:a=mount.position+Vector3(side*0.14,-0.10,-0.22)
 		var b:=trunk.to_local(muzzle)+ (Vector3(side*0.12,-0.16,-0.13) if user_horse else Vector3(side*0.13,-0.06,-0.14))
 		var middle:=(a+b)*0.5+Vector3(0,-0.07,0)
 		for j in range(2):
@@ -393,6 +394,7 @@ func update_stirrups()->void:
 		var foot:=trunk.to_local(human_skeleton.to_global(human_skeleton.get_bone_global_pose(bone).origin))
 		var side:= -1.0 if foot.x<0 else 1.0
 		var pos:=foot+Vector3(side*0.015,-0.055,-0.035)
+		if not rider.visible:pos=mount.position+Vector3(side*0.32,-0.65,0.06)
 		stirrups[i].position=pos
 		var from:=mount.position+Vector3(side*0.26,-0.25,0.02)
 		var to:=pos+Vector3(0,0.06,0)

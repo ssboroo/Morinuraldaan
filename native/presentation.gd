@@ -4,6 +4,7 @@ const Showroom=preload("res://stable_showroom.gd")
 var showroom:SubViewportContainer
 var shade:ColorRect
 var chosen_slot:int=-1
+var full_showroom=false
 var saved_variant:int=-1
 var chosen_tier:int=0
 var shop_message:Label
@@ -160,6 +161,7 @@ func _process(delta:float)->void:
 		gallery.remove_child(c)
 		c.queue_free()
 	showroom=null
+	if section!="horse":full_showroom=false
 	if section not in ["career","quick","horse","online","result"]:return
 	if section=="horse":
 		build_showroom()
@@ -170,6 +172,12 @@ func _process(delta:float)->void:
 	if section=="result":
 		caption(gallery,"БАРИА   /   ХҮЛГИЙН АМЖИЛТ",Rect2(590,58,630,36),25,GOLD)
 		caption(gallery,"ХҮЛЭГ: "+game.HORSE_NAMES[game.horse_variant]+"   ·   %.1f сек   ·   %.1f км/ц"%[game.clock,game.peak_speed*3.6],Rect2(590,110,646,60),20)
+		block(gallery,Rect2(568,435,688,242),Color(0.018,0.055,0.043,0.94))
+		caption(gallery,"АМЖИЛТЫН САН  /  %d/6"%game.profile.achievement_count(),Rect2(590,448,646,35),22,GOLD)
+		var achievements:Array=game.profile.achievements()
+		for i in range(achievements.size()):
+			var a=achievements[i]
+			caption(gallery,("✓ " if a.progress>=a.goal else "◇ ")+a.title+"  %d/%d"%[a.progress,a.goal],Rect2(590+(i%2)*325,494+(i/2)*52,315,42),15,GOLD if a.progress>=a.goal else WHITE)
 		return
 	caption(gallery,CHAPTERS[game.track]+"  ·  %.1f КМ"%(game.LENGTHS[game.track]/1000),Rect2(590,58,646,35),24,GOLD)
 	caption(gallery,STORY[game.track],Rect2(590,104,646,65),19)
@@ -180,30 +188,51 @@ func _process(delta:float)->void:
 		var b=button(gallery,"%02d  %s"%[i+1,game.NAMES[i].split(" ")[0]],Rect2(590+i*130,558,120,45),choose_track.bind(i))
 		b.disabled=locked
 		b.tooltip_text=game.NAMES[i]+(" · ТҮГЖЭЭТЭЙ" if locked else "")
-	caption(gallery,"ЭХНИЙ 3 БАЙРТ ОРЖ ДАРААГИЙН БҮЛГИЙГ НЭЭ  ·  ◆ "+str(game.profile.tokens),Rect2(590,624,646,35),14,GOLD)
+		if game.profile.best_rank.has(str(i)):
+			b.text+="  ★"+str(game.profile.best_rank[str(i)])
+			b.tooltip_text+="  ·  Шилдэг байр "+str(game.profile.best_rank[str(i)])
+	caption(gallery,"ЭХНИЙ 3 БАЙРТ ОРЖ БҮЛЭГ НЭЭ  ·  ◆ "+str(game.profile.tokens)+"  ·  АМЖИЛТ "+str(game.profile.achievement_count())+"/6",Rect2(590,624,646,35),14,GOLD)
 func build_showroom()->void:
-	block(gallery,Rect2(568,30,688,660),Color("#0c1c17"))
-	block(gallery,Rect2(568,30,688,2),GOLD)
-	caption(gallery,"МОРИН САН   /   3D ҮЗҮҮЛЭН",Rect2(590,46,630,35),24,GOLD)
+	var x:float=34 if full_showroom else 590
+	var w:float=1212 if full_showroom else 646
+	var body_y:float=135
+	var body_h:float=390 if full_showroom else 365
+	var controls_y:float=535 if full_showroom else 510
+	block(gallery,Rect2(x-22,30,w+44,660),Color("#0c1c17"))
+	block(gallery,Rect2(x-22,30,w+44,2),GOLD)
+	caption(gallery,"ХҮЛЭГ   /   МОРИН САН",Rect2(x,45,w-185,35),24,GOLD)
+	button(gallery,"БУЦАХ" if full_showroom else "БҮТЭН ДЭЛГЭЦ",Rect2(x+w-160,43,160,35),toggle_full_showroom)
 	for i in range(5):
-		var b=button(gallery,game.HORSE_NAMES[i],Rect2(590+i*130,88,120,38),choose_horse.bind(i))
+		var b=button(gallery,game.HORSE_NAMES[i],Rect2(x+i*(w/5),88,w/5-8,38),choose_horse.bind(i))
 		if i==game.horse_variant:b.add_theme_stylebox_override("normal",boxstyle(Color("#63502f"),GOLD))
 	showroom=Showroom.new()
-	showroom.position=Vector2(590,138)
-	showroom.size=Vector2(646,365)
+	showroom.position=Vector2(x,body_y)
+	showroom.size=Vector2(w,body_h)
 	gallery.add_child(showroom)
 	showroom.setup(game)
-	caption(gallery,"Хулганаар эргүүлэх  ·  Дугуйгаар ойртуулах",Rect2(600,468,430,28),13,GOLD)
-	button(gallery,"МОРЬ + УНААЧ",Rect2(1066,143,160,34),func():showroom.set_mounted(not showroom.mounted))
-	button(gallery,"БҮТЭН ХҮЛЭГ",Rect2(1066,181,160,34),reset_view)
-	caption(gallery,"ТОНОГЛОЛ   /   ◆ "+str(game.profile.tokens),Rect2(590,510,646,30),22,GOLD)
+	var h:Dictionary=game.profile.stable.horse(game.horse_variant)
+	caption(gallery,game.HORSE_NAMES[game.horse_variant].to_upper()+"  ·  XP "+str(h.xp)+"  ·  ТҮРҮҮ "+str(h.wins),Rect2(x+10,body_y+10,w-180,28),15,GOLD)
+	caption(gallery,"Хулганаар эргүүлэх · Дугуйгаар ойртуулах",Rect2(x+10,body_y+body_h-30,w-180,26),13,GOLD)
+	var bx=x+w-147
+	button(gallery,"УНААЧ",Rect2(bx,body_y+8,137,30),func():showroom.set_mounted(not showroom.mounted))
+	button(gallery,"БҮТЭН ХҮЛЭГ",Rect2(bx,body_y+43,137,30),reset_view)
+	button(gallery,"ТОЛГОЙ / DETAIL",Rect2(bx,body_y+78,137,30),func():showroom.face_view())
+	button(gallery,"ХӨДӨЛГӨӨН",Rect2(bx,body_y+113,137,30),func():showroom.cycle_gait())
+	button(gallery,"ГЭРЭЛ СОЛИХ",Rect2(bx,body_y+148,137,30),func():showroom.toggle_lighting())
+	button(gallery,"360° ЭРГҮҮЛЭХ",Rect2(bx,body_y+183,137,30),func():showroom.auto_orbit=not showroom.auto_orbit)
+	caption(gallery,"ТОНОГЛОЛ   /   ◆ "+str(game.profile.tokens),Rect2(x,controls_y,w,28),20,GOLD)
 	for i in range(3):
-		button(gallery,game.Stable.SLOTS[i],Rect2(590+i*215,548,205,37),shop.bind(i))
+		var label=game.Stable.SLOTS[i]+"  ·  "+str(h.equipped[i]+1)+"/3"
+		button(gallery,label,Rect2(x+i*w/3,controls_y+37,w/3-8,34),shop.bind(i))
 	for i in range(3):
-		button(gallery,["ЭНГИЙН","САЙЖРУУЛСАН","АЛТАН"][i],Rect2(590+i*144,596,136,36),preview_tier.bind(i))
-	shop_buy=button(gallery,"СОНГОХ",Rect2(1026,596,210,36),buy_preview)
-	shop_message=caption(gallery,"Тоноглол сонгож бодит 3D загвар дээр туршаарай.",Rect2(590,644,646,32),14,GOLD)
+		button(gallery,["ЭНГИЙН","САЙЖРУУЛСАН","АЛТАН"][i],Rect2(x+i*w*0.22,controls_y+81,w*0.22-8,34),preview_tier.bind(i))
+	shop_buy=button(gallery,"СОНГОХ",Rect2(x+w*0.66,controls_y+81,w*0.34,34),buy_preview)
+	shop_message=caption(gallery,"Тоноглол сонгож бодит 3D загвар дээр туршаарай.",Rect2(x,controls_y+119,w,33),14,GOLD)
 	if chosen_slot>=0:preview_tier(chosen_tier)
+func toggle_full_showroom()->void:
+	full_showroom=not full_showroom
+	game.panel.visible=not full_showroom
+	invalidate()
 func preview_tier(i:int)->void:
 	if chosen_slot<0:chosen_slot=0
 	chosen_tier=clampi(i,0,2)

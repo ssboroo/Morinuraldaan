@@ -154,3 +154,12 @@ This is a vertical-slice draft, not a claim of a finished AAA production.
 - Independent 3D stable showroom with physically lit platform, orbit by mouse drag, wheel zoom, rider toggle, and five actual selectable horse meshes. Saddle, bridle/reins and stirrups use the same geometry and materials as racing. Close-up tier preview is isolated from saved inventory; purchasing/equipping uses the existing wallet and ownership rules.
 - Uses the previous V16 asset archive (GLBs unchanged); the V17 executable does not bundle the generated illustration set. No new third-party assets.
 - Windows x64: Khuleg-Live-Cinema-V17.exe. Regression: --v17-test validates movement, animation, state restoration, actual showroom model and non-mutating equipment preview. Windows GPU rendering and visual fidelity still need native testing. This is an in-engine cinematic, not motion-capture or prerecorded video.
+
+## V18 — Golden Mane Edition
+
+- New original gold horse emblem and exact Cyrillic ХҮЛЭГ wordmark on main and secondary menus. No generated horse/gear photographs returned.
+- Studio: actual five racing horse models with their native maps, dedicated coat shader with subtle antialiased micro-detail, four-sample MSAA, independently tuned key/fill/rim lights, brass inlay pedestal and isolated world. Optional SSAO/SSIL/glow only on Forward+. Full screen inspection, orbit with drag, wheel zoom, vertical camera angle, head/tack close-ups, idle/walk/trot/gallop preview and two lighting modes. Unmounted reins and stirrups rest on the horse instead of invisible rider limbs.
+- Equipment preview remains separate from purchased inventory; show equipped tier and price in both layouts.
+- Six persistent offline achievement milestones, per-track best finishing rank, cumulative obstacle clears, achievement panel in results and career progress badge. Existing saves migrate without changing wallet or previous best times.
+- Includes all V17 live cinematic and previous V15/V16 gameplay. Windows executable: Khuleg-Golden-Mane-V18.exe.
+- Headless regression verifies model/material selection, 4x MSAA setting, fullscreen, preview without charge, lighting mode, animation selection, achievement persistence. Native Windows rendering/FPS and commercial Steam certification are not yet verified; no claim of finished AAA production.
