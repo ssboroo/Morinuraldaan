@@ -1,3 +1,5 @@
 native/.godot/
 native/*.import
 dist/
+
+native/assets/

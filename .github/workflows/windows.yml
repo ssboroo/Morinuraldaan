@@ -25,6 +25,7 @@ jobs:
       - name: Test and export
         run: |
           mkdir -p dist
+          bash native/assets_setup.sh
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --editor --import --quit
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --smoke-test
           ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --export-release "Windows Desktop" ../dist/Khuleg.exe

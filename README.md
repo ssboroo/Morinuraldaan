@@ -20,3 +20,9 @@ Godot 4.4.1 төсөл `native/` хавтаст бий. Бүрэн 3D camera, г
 - Godot 4.4.1 редактороор `native/project.godot` нээж хөгжүүлнэ.
 - Headless smoke test: `godot --headless --path native -- --smoke-test`.
 - Загвар нь процедурын stylized 3D; сканнердсан фотободит морь биш.
+
+## V3 — Wild Steppe / Hard + Online
+- Real imported rigged race horse (119k triangles, six animation clips), textured terrain, HDR sky, natural 3D ridges.
+- Hard single-player: alternating rock gates, water and log jumps, moving rocks, stamina penalties, faster AI.
+- Online host/join: 2–8 players, direct ENet UDP 27844. Host chooses track and starts after another player joins. Same LAN: enter host's local IP; internet: host must expose UDP 27844 through router/firewall or use a private mesh VPN. No public matchmaking or central game relay is included.
+- Build from source: `bash native/assets_setup.sh` first, then import Godot. Credits: [native/ASSET_CREDITS.md](native/ASSET_CREDITS.md).
