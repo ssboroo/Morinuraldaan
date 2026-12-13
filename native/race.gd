@@ -292,6 +292,17 @@ func _ready() -> void:
 		assert(clock>0 and countdown<=0)
 		print("RACE FLOW TEST OK  grid=",start_lanes.size()," rivals=",rivals.size())
 		get_tree().quit(0)
+	if "--rig-test" in OS.get_cmdline_user_args():
+		var all_horses:Array[Node3D]=[player]
+		all_horses.append_array(rivals)
+		for mount_node in all_horses:
+			assert(mount_node.horse_skeleton!=null,"Horse model missing Skeleton3D")
+			assert(mount_node.anim!=null and mount_node.anim.has_animation("Gallop"),"Horse model missing Gallop clip")
+		assert(player.human_skeleton!=null,"Mounted rider missing Skeleton3D")
+		assert(player.rider_anim!=null and player.rider_clips.has("gallop"),"Mounted rider missing Gallop animation")
+		assert(player.rider_clips.has("idle"),"Mounted rider missing Idle animation")
+		print("RIG VALIDATION OK | horses=",all_horses.size()," | horse and rider skeletons + animation clips verified")
+		get_tree().quit(0)
 	if "--crowd-test" in OS.get_cmdline_user_args():
 		assert(is_instance_valid(spectator_body_mm) and is_instance_valid(spectator_head_mm) and is_instance_valid(spectator_arm_mm))
 		assert(spectator_phase.size()>0 and spectator_arm_base.size()==spectator_phase.size()*2)
