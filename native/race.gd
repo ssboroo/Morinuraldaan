@@ -283,6 +283,31 @@ func _ready() -> void:
 		assert(clock>0 and countdown<=0)
 		print("RACE FLOW TEST OK  grid=",start_lanes.size()," rivals=",rivals.size())
 		get_tree().quit(0)
+	if "--finish-test" in OS.get_cmdline_user_args():
+		start()
+		countdown=0.0
+		distance=LENGTHS[track]-0.2
+		speed=12.0
+		race_step(0.1)
+		assert(state=="result" and menu_section=="result")
+		assert(menu_sub.text.contains("МЕДАЛЬ") or menu_sub.text.contains("БАРИА АМЖИЛТТАЙ"))
+		place_camera(0.2)
+		assert(camera.fov<61.0)
+		print("FINISH PRESENTATION TEST OK  result=",menu_title.text)
+		get_tree().quit(0)
+	if "--performance-test" in OS.get_cmdline_user_args():
+		start()
+		countdown=0.0
+		var memory_before:=OS.get_static_memory_usage()
+		var started:=Time.get_ticks_usec()
+		for i in range(600):
+			race_step(1.0/60.0)
+		var elapsed_ms:=float(Time.get_ticks_usec()-started)/1000.0
+		var memory_after:=OS.get_static_memory_usage()
+		assert(distance>40.0 and player!=null and rivals.size()>0)
+		print("SIMULATION BENCH 600 ticks | wall_ms=",snappedf(elapsed_ms,0.1)," | avg_ms_per_tick=",snappedf(elapsed_ms/600.0,0.001)," | static_memory_delta_bytes=",memory_after-memory_before)
+		print("NOTE: headless simulation benchmark; not a GPU/rendered FPS measurement.")
+		get_tree().quit(0)
 	if "--free-ride-test" in OS.get_cmdline_user_args():
 		start_free_ride()
 		assert(state=="race" and free_ride and rivals.size()>0)
