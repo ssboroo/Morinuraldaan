@@ -229,6 +229,26 @@ func _ready() -> void:
 	build_ui()
 	build_course()
 	place_camera(0.0, true)
+	if "--race-flow-test" in OS.get_cmdline_user_args():
+		start()
+		assert(state=="race" and countdown>3.0 and rivals.size()==RACE_COUNTS[track]-1)
+		var start_lanes:Dictionary={}
+		for h in rivals:
+			var lane:=snappedf(float(h.get_meta("x")),0.01)
+			start_lanes[lane]=true
+		assert(start_lanes.size()>=mini(4,rivals.size()))
+		race_step(0.5)
+		assert(notice.text=="3")
+		race_step(1.0)
+		assert(notice.text=="2")
+		race_step(1.0)
+		assert(notice.text=="1")
+		race_step(0.6)
+		assert(notice.text=="ЯВ!")
+		race_step(0.2)
+		assert(clock>0 and countdown<=0)
+		print("RACE FLOW TEST OK  grid=",start_lanes.size()," rivals=",rivals.size())
+		get_tree().quit(0)
 	if "--free-ride-test" in OS.get_cmdline_user_args():
 		start_free_ride()
 		assert(state=="race" and free_ride and rivals.size()>0)
