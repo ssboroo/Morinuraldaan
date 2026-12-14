@@ -4,6 +4,7 @@ uniform vec4 weather_tint:source_color=vec4(1.0);
 uniform float overcast=0.0;
 uniform float golden=0.0;
 uniform float cloud_quality=0.0;
+uniform float night_amount=0.0;
 uniform vec2 cloud_offset=vec2(0.0);
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
@@ -59,5 +60,10 @@ void sky(){
 	COLOR=mix(COLOR,vec3(.53,.59,.65)*(0.85+cloud*.25),overcast);
 	COLOR=mix(COLOR,vec3(.98,.48,.19),golden*(1.0-smoothstep(0.0,.58,y))*.62);
 	COLOR*=mix(vec3(1.0),weather_tint.rgb,.22);
+	vec2 star_grid=floor(SKY_COORDS*vec2(1300.0,650.0));
+	float star=step(.9985,h(star_grid))*smoothstep(.05,.4,y);
+	vec3 night_col=mix(vec3(.045,.07,.13),vec3(.008,.015,.05),y)+star*.8;
+	float moon=smoothstep(.9994,.9998,dot(EYEDIR,normalize(vec3(.4,.55,-.65))));
+	COLOR=mix(COLOR,night_col+moon*vec3(.72,.79,.94),night_amount);
 	if(EYEDIR.y<0.0){COLOR=mix(vec3(0.26,0.32,0.22),photo,smoothstep(-0.20,0.0,EYEDIR.y));}
 }

@@ -30,7 +30,7 @@ func update(h:Node3D,dt:float,speed:float,turn:float,airborne:bool)->void:
 		var pose=rest*Quaternion(Vector3.UP,tail_angle*(.42+.1*i))*Quaternion(Vector3.RIGHT,clampf(-acceleration*.002,-.035,.035))
 		horse.set_bone_pose_rotation(bone,horse.get_bone_pose_rotation(bone).slerp(pose,.55))
 	# Persistent anchors relative to saddle, independently of the animation.
-	if not initialized:
+	if not initialized and not h.is_dismounted:
 		foot_targets.clear()
 		hand_targets.clear()
 		for side in ["L","R"]:
@@ -41,7 +41,7 @@ func update(h:Node3D,dt:float,speed:float,turn:float,airborne:bool)->void:
 			hand_targets.append(h.mount.to_local(sk.to_global(sk.get_bone_global_pose(a).origin)))
 		initialized=true
 	# Limbs converge on fixed stirrups and a small neck-following rein offset.
-	if h.rider.visible:
+	if initialized and h.rider.visible and not h.is_dismounted:
 		for i in range(2):
 			var side=["L","R"][i]
 			var f=sk.find_bone("Foot_"+side)
@@ -58,6 +58,7 @@ func update(h:Node3D,dt:float,speed:float,turn:float,airborne:bool)->void:
 	for m in h.dynamic_coat_materials:
 		m.set_shader_parameter("effort",sweat)
 		m.set_shader_parameter("stride_phase",h.gait_phase)
+		m.set_shader_parameter("breath",sin(h.elapsed*(.6+sweat*.85)))
 	for m in h.dynamic_standard_materials:
 		m.roughness=lerpf(.73,.53,sweat)
 	for name in ["Ear_L","Ear_R"]:

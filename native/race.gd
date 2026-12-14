@@ -66,10 +66,14 @@ const PINE_MODEL=preload("res://assets/pine.glb")
 const LOG_MODEL=preload("res://assets/log.glb")
 const GER_MODEL=preload("res://assets/ger.glb")
 const CROWD_MODEL=preload("res://assets/mongol-crowd.glb")
-const HORSE_NAMES=["Хээр","Зээрд","Шарга","Хонгор","Хар"]
-const HORSE_COATS=[Color("#9a5528"),Color("#bd682d"),Color("#bd9147"),Color("#e4c57a"),Color("#29282b")]
+const HORSE_NAMES=["Хээр","Зээрд","Шарга","Хонгор","Хар","Халиун","Буурал","Хул","Бор","Хүрэн","Алаг хээр","Улаан зээрд","Мөнгөн шарга","Цайвар хонгор","Хөх хар","Хар хээр","Хүрэн зээрд","Алтан шарга","Цагаан хонгор","Бараан бор","Улаан хээр","Гал зээрд","Элсэн шарга","Сүүн хонгор","Үнсэн хар","Удам 01","Удам 02","Удам 03","Удам 04","Удам 05"]
+const HORSE_COATS=[Color("#9a5528"),Color("#bd682d"),Color("#bd9147"),Color("#e4c57a"),Color("#29282b"),Color("#a58263"),Color("#b6aea3"),Color("#c59652"),Color("#76583e"),Color("#602e22"),Color("#684935"),Color("#d07b46"),Color("#d7c39f"),Color("#f2dfa7"),Color("#3c4651"),Color("#4d3024"),Color("#8c3823"),Color("#d3a23a"),Color("#e9e2d3"),Color("#4f4237"),Color("#b35631"),Color("#e08d45"),Color("#c2a878"),Color("#f4e8d2"),Color("#77797b"),Color("#815439"),Color("#be8250"),Color("#d4b064"),Color("#eed5a8"),Color("#4d4c4b")]
 const Stable=preload("res://stable_profile.gd")
 var stable_panel:VBoxContainer
+var ranch_status:Label
+var ranch_partner:OptionButton
+var ranch_foal:OptionButton
+var region_choice:int=0
 var stable_name:LineEdit
 var stable_status:Label
 var training_bars:Array[ProgressBar]=[]
@@ -287,6 +291,45 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		presentation.play_intro()
+	if "--v28-test" in OS.get_cmdline_user_args():
+		var stable=Stable.new()
+		assert(stable.horses.size()==30 and stable.available(24) and not stable.available(25))
+		assert(stable.breed(0,0,100)==-1 and stable.breed(0,1,44)==-1)
+		var child=stable.breed(0,1,80)
+		assert(child==25 and not stable.available(child))
+		for i in range(3):assert(stable.raise_foal(child,5))
+		assert(stable.available(child) and not stable.raise_foal(child,5))
+		var cfg=ConfigFile.new()
+		stable.store(cfg)
+		var loaded=Stable.new()
+		loaded.restore(cfg)
+		assert(loaded.available(25) and loaded.horse(25).parents==[0,1])
+		horse_variant=24
+		rebuild_preview_horse()
+		player.animate(.05,8.0,false,0)
+		assert(player.roster_index==24 and player.anim.has_animation("Canter") and player.last_gait=="Canter")
+		horse_variant=0
+		rebuild_preview_horse()
+		for key in ["orkhon","khuvsgul","gobi","khentii","altai","khui"]:
+			assert(FileAccess.get_file_as_bytes("res://assets/v28/"+key+"_dem.f32").size()==385*385*4)
+		region_choice=1
+		start_exploration()
+		var w=exploration
+		assert(w.region==1 and w.dem.size()==385*385 and w.live_world.animals.size()==12)
+		w.toggle_mount()
+		assert(not w.mounted and w.mount.is_dismounted)
+		for i in range(10):w.step(.03,0,0,false)
+		w.care_horse(0)
+		w.toggle_mount()
+		assert(w.mounted)
+		w.cycle_season()
+		w.cycle_day()
+		w.cycle_day()
+		assert(w.night and w.season==2)
+		show_home()
+		assert(state=="menu")
+		print("V28: 25 adult entries, 5 growth slots, lineage restore, canter, 7 DEM tiles, regional scene, mount/care, season and night OK")
+		get_tree().quit()
 	if "--v25-test" in OS.get_cmdline_user_args() or "--v25-native-test" in OS.get_cmdline_user_args():
 		start_exploration()
 		var w=exploration
@@ -1378,11 +1421,12 @@ func build_ui()->void:
 	horse_choice.custom_minimum_size=Vector2(0,44)
 	for i in range(HORSE_NAMES.size()):
 		horse_choice.add_item(HORSE_NAMES[i],i)
+		horse_choice.set_item_disabled(i,not profile.stable.available(i))
 	horse_choice.select(horse_variant)
 	horse_choice.item_selected.connect(select_horse)
 	col.add_child(horse_choice)
 	horse_details=Label.new()
-	horse_details.text=HORSE_STATS[horse_variant]
+	horse_details.text=HORSE_STATS[horse_variant%5]+"  ·  "+profile.stable.temperament(horse_variant)
 	horse_details.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	horse_details.modulate=Color("#e9bb79")
 	col.add_child(horse_details)
@@ -1719,10 +1763,11 @@ func toggle_pause()->void:
 		panel.hide()
 
 func select_horse(i:int)->void:
+	if not profile.stable.available(i):return
 	horse_variant=clampi(i,0,HORSE_NAMES.size()-1)
 	profile.stable.selected=horse_variant
 	profile.save_file()
-	horse_details.text=HORSE_STATS[horse_variant]
+	horse_details.text=HORSE_STATS[horse_variant%5]+"  ·  "+profile.stable.temperament(horse_variant)
 	stable_message=""
 	refresh_stable()
 	if state in ["menu","result"] and not online_started:
@@ -1879,13 +1924,17 @@ func _input(event:InputEvent)->void:
 				KEY_V:exploration.camera_mode=(exploration.camera_mode+1)%3
 				KEY_E:exploration.interact()
 				KEY_B:exploration.cycle_weather()
-				KEY_G:exploration.gait_mode=(exploration.gait_mode+1)%3
+				KEY_G:exploration.gait_mode=(exploration.gait_mode+1)%4
+				KEY_M:exploration.toggle_mount()
+				KEY_1:exploration.care_horse(0)
+				KEY_2:exploration.care_horse(1)
+				KEY_3:exploration.care_horse(2)
+				KEY_F6:call_deferred("next_region")
+				KEY_F7:exploration.cycle_season()
 				KEY_P:exploration.toggle_photo()
 				KEY_F12:exploration.capture_photo()
 				KEY_F10:exploration.export_heightmap()
-				KEY_N:
-					exploration.evening=not exploration.evening
-					exploration.apply_sun()
+				KEY_N:exploration.cycle_day()
 		if event is InputEventJoypadButton and event.pressed:
 			match event.button_index:
 				JOY_BUTTON_A:exploration.jump_pending=true
@@ -2108,7 +2157,7 @@ func race_step(delta:float)->void:
 	race_turn=turn
 	var target:=MAX_SPEED if boost else (13.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or trigger>0.35 else 10.0)
 	if not online:
-		target+=float([0.0,0.35,-0.1,-0.15,-0.25][horse_variant])+float(profile.stable.horse(horse_variant).levels[0])*0.12
+		target+=float([0.0,0.35,-0.1,-0.15,-0.25][horse_variant%5])+float(profile.stable.horse(horse_variant).levels[0])*0.12
 	penalty=maxf(0,penalty-delta)
 	if penalty>0:
 		target=minf(target,5.5)
@@ -2421,7 +2470,7 @@ func _submit_snapshot(round_id:int,d:float,x:float,j:float,v:float,finished:bool
 		var old:Dictionary=remote_snapshots[id]
 		if d<float(old.d)-1.0 or d-float(old.d)>90:
 			return
-	_receive_snapshot.rpc(id,round_id,d,x,j,v,finished and d>=LENGTHS[track],clampi(variant,0,4),clampi(character,0,3))
+	_receive_snapshot.rpc(id,round_id,d,x,j,v,finished and d>=LENGTHS[track],clampi(variant,0,29),clampi(character,0,3))
 
 @rpc("authority","call_local","unreliable_ordered",1)
 func _receive_snapshot(id:int,round_id:int,d:float,x:float,j:float,v:float,finished:bool,variant:int,character:int)->void:
@@ -2430,7 +2479,7 @@ func _receive_snapshot(id:int,round_id:int,d:float,x:float,j:float,v:float,finis
 	if not remote_horses.has(id):
 		var h:=Horse.new()
 		course.add_child(h)
-		h.build(HORSE_COATS[clampi(variant,0,4)],RIDER_COLORS[clampi(character,0,3)],id%99,clampi(variant,0,4))
+		h.build(HORSE_COATS[clampi(variant,0,29)],RIDER_COLORS[clampi(character,0,3)],id%99,clampi(variant,0,29))
 		h.position=Vector3(curve(d)+x,height(d)+j+0.12,-d)
 		remote_horses[id]=h
 	remote_snapshots[id]={"d":d,"x":x,"j":j,"v":v,"finished":finished,"variant":variant}
@@ -2598,6 +2647,32 @@ func build_stable(parent:VBoxContainer)->void:
 		button.pressed.connect(equip_gear.bind(i))
 		row.add_child(button)
 		gear_buttons.append(button)
+	var ranch=VBoxContainer.new()
+	ranch.name="АДУУНЫ АЖ АХУЙ"
+	stable_tabs.add_child(ranch)
+	ranch_status=Label.new()
+	ranch_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	ranch.add_child(ranch_status)
+	var care_row=HBoxContainer.new()
+	ranch.add_child(care_row)
+	for i in range(3):
+		var btn=Button.new()
+		btn.text=["ИЛЭХ","ХООЛЛОХ","УСЛАХ"][i]
+		btn.pressed.connect(ranch_care.bind(i))
+		care_row.add_child(btn)
+	ranch_partner=OptionButton.new()
+	ranch.add_child(ranch_partner)
+	for i in range(25):ranch_partner.add_item(HORSE_NAMES[i],i)
+	var breed_btn=Button.new()
+	breed_btn.text="УДАМ ҮРЖҮҮЛЭХ  ◆45"
+	breed_btn.pressed.connect(ranch_breed)
+	ranch.add_child(breed_btn)
+	ranch_foal=OptionButton.new()
+	ranch.add_child(ranch_foal)
+	var raise_btn=Button.new()
+	raise_btn.text="УНАГА БОЙЖУУЛАХ  ◆5"
+	raise_btn.pressed.connect(ranch_raise)
+	ranch.add_child(raise_btn)
 	stable_status=Label.new()
 	stable_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	stable_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -2623,6 +2698,7 @@ func refresh_stable()->void:
 			gear_choices[i].set_item_text(j,Stable.GEARS[i][j]+("  ✓" if j==h.equipped[i] else ("  · Авсан" if j<=h.owned[i] else "  ◆%d"%profile.stable.gear_cost(i,j))))
 		gear_choices[i].select(h.equipped[i])
 		refresh_gear_button(i)
+	refresh_ranch()
 	stable_status.text=stable_message if not stable_message.is_empty() else "ТОНОГЛОЛ, СУРГАЛТ НЬ ОНЛАЙНД ДАВУУ ТАЛ ӨГӨХГҮЙ"
 
 func refresh_gear_button(slot:int)->void:
@@ -3041,7 +3117,7 @@ func result_rows()->Array:
 		data.append({"d":float(h.get_meta("d")),"name":HORSE_NAMES[i%5]+"  ·  №%02d"%(i+1),"time":format_finish_time(float(h.get_meta("finish_clock"))) if h.has_meta("finish_clock") else "ДУУСААГҮЙ","reward":"—","me":false})
 	for id in remote_snapshots:
 		var p=remote_snapshots[id]
-		data.append({"d":float(p.d),"name":HORSE_NAMES[clampi(int(p.get("variant",0)),0,4)]+"  ·  №%d"%id,"time":"ДУУССАН" if p.finished else "ДУУСААГҮЙ","reward":"—","me":false})
+		data.append({"d":float(p.d),"name":HORSE_NAMES[clampi(int(p.get("variant",0)),0,29)]+"  ·  №%d"%id,"time":"ДУУССАН" if p.finished else "ДУУСААГҮЙ","reward":"—","me":false})
 	data.sort_custom(func(a:Dictionary,b:Dictionary):return a.d>b.d)
 	for i in range(data.size()):data[i]["rank"]=i+1
 	return data
@@ -3060,3 +3136,45 @@ func wind_grass(source:Material,bounds:AABB)->Material:
 	m.set_shader_parameter("blade_height",maxf(bounds.size.y,.001))
 	m.set_shader_parameter("blade_bottom",bounds.position.y)
 	return m
+
+
+func refresh_ranch()->void:
+	if not is_instance_valid(ranch_status):return
+	var h=profile.stable.horse(horse_variant)
+	ranch_status.text="ЗАН: %s  |  ХООЛ %d%%  УС %d%%  ИТГЭЛ %d%%"%[profile.stable.temperament(horse_variant),h.hunger,h.thirst,h.bond]
+	if h.parents.size()==2:ranch_status.text+="\nУДАМ: "+HORSE_NAMES[h.parents[0]]+" × "+HORSE_NAMES[h.parents[1]]
+	var old=ranch_foal.get_selected_id()
+	ranch_foal.clear()
+	for i in range(25,30):
+		var f=profile.stable.horse(i)
+		if f.parents.size()==2:
+			ranch_foal.add_item("%s  ·  %d/3"%[f.name,f.growth],i)
+			if old==i:ranch_foal.select(ranch_foal.item_count-1)
+		if is_instance_valid(horse_choice):horse_choice.set_item_disabled(i,not profile.stable.available(i))
+func ranch_care(i:int)->void:
+	if profile.stable.care(horse_variant,i):
+		profile.save_file()
+		refresh_ranch()
+func ranch_breed()->void:
+	var id=profile.stable.breed(horse_variant,ranch_partner.get_selected_id(),profile.tokens)
+	if id<0:stable_message="ӨӨР УДАМ, СУЛ БАЙР, ◆45 ШААРДЛАГАТАЙ"
+	else:
+		profile.tokens-=45
+		profile.save_file()
+		stable_message="ШИНЭ УНАГА ТӨРЛӨӨ"
+	refresh_stable()
+func ranch_raise()->void:
+	var i=ranch_foal.get_selected_id()
+	if profile.stable.raise_foal(i,profile.tokens):
+		profile.tokens-=5
+		profile.save_file()
+		stable_message="УНАГА БОЙЖЛОО" if not profile.stable.available(i) else "ШИНЭ ХҮЛЭГ СОНГОХ БОЛОМЖТОЙ"
+	else:stable_message="БОЙЖУУЛАХ УНАГА ЭСВЭЛ ◆5 ШААРДЛАГАТАЙ"
+	refresh_stable()
+
+
+func next_region()->void:
+	if state!="explore":return
+	region_choice=(region_choice+1)%7
+	end_exploration()
+	start_exploration()

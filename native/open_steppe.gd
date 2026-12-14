@@ -67,14 +67,26 @@ var camera_focus:Vector3
 var turn_rate:float=0.0
 var terrain_label="ХЭЭРИЙН ХӨРС"
 var gait_mode:int=2
-const GAIT_NAMES=["АЛХАА","ШОГШОО","ДАВХИЛ"]
+const GAIT_NAMES=["АЛХАА","ШОГШОО","ЦОГИО","ДАВХИЛ"]
+const REGION_NAMES=["ХУСТАЙН НУРУУ","ОРХОНЫ ХӨНДИЙ","ХӨВСГӨЛ","ӨМНӨГОВЬ","ХЭНТИЙ","АЛТАЙ","ХҮЙ ДОЛООН ХУДАГ"]
+const REGION_KEYS=["khustai","orkhon","khuvsgul","gobi","khentii","altai","khui"]
+const SEASONS=["ХАВАР","ЗУН","НАМАР","ӨВӨЛ"]
+var region:int=0
+var season:int=1
+var night=false
+var live_world:Node3D
+var needs_clock:float=0
+var terrain_tint:Color=Color.WHITE
+var mounted=true
 
 func setup(g:Node)->void:
 	game=g
-	noise.seed=19024
+	region=clampi(game.region_choice,0,6)
+	noise.seed=19024+region*79
 	noise.frequency=.010
 	noise.fractal_octaves=4
-	var raw=FileAccess.get_file_as_bytes("res://assets/v25/khustai_dem.f32")
+	var dem_path="res://assets/v25/khustai_dem.f32" if region==0 else "res://assets/v28/"+REGION_KEYS[region]+"_dem.f32"
+	var raw=FileAccess.get_file_as_bytes(dem_path) if FileAccess.file_exists(dem_path) else PackedByteArray()
 	if raw.size()==385*385*4:
 		dem=raw.to_float32_array()
 		dem_min=dem[0]
@@ -93,11 +105,12 @@ func setup(g:Node)->void:
 		for z in range(-int(LIMIT),int(LIMIT),TERRAIN_CELL):
 			for x in range(-int(LIMIT),int(LIMIT),TERRAIN_CELL):make_terrain(x,z)
 	else:terrain_count=native_terrain.data.get_region_count() if native_terrain.data.has_method("get_region_count") else 4
-	make_river()
+	if region!=3:make_river()
 	build_horizon()
 	for name in ["scanned_grass","scanned_grass_02","scanned_rock"]:
 		cache_mesh(name)
 	build_landmarks()
+	build_region_landmark()
 	mount=Horse.new()
 	add_child(mount)
 	mount.build(game.HORSE_COATS[game.horse_variant],game.RIDER_COLORS[game.rider_variant],8,game.horse_variant)
@@ -119,9 +132,13 @@ func setup(g:Node)->void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stream_near(true)
 	build_herd()
+	live_world=preload("res://living_world.gd").new()
+	add_child(live_world)
+	live_world.setup(self)
 	build_waypoint()
 	build_rain()
 	started=true
+	apply_season()
 	camera_update(1,true)
 	apply_sun()
 func river_x(z:float)->float:
@@ -136,10 +153,14 @@ func height_field(x:float,z:float)->float:
 		var iz=mini(floori(uz),383)
 		var h0=lerpf(dem[iz*385+ix],dem[iz*385+ix+1],ux-ix)
 		var h1=lerpf(dem[(iz+1)*385+ix],dem[(iz+1)*385+ix+1],ux-ix)
-		rolling=4.0+(lerpf(h0,h1,uz-iz)-dem_min)*.78
+		rolling=4.0+(lerpf(h0,h1,uz-iz)-dem_min)*[.78,.70,.68,.44,.65,.80,.55][region]
 	var hills=pow(smoothstep(90,680,d),1.3)*(28+25*maxf(0,noise.get_noise_2d(x+200,z-500)))
 	var bed=-1.4+1.0*exp(-pow(z/27.0,2.0))
-	return lerpf(bed,maxf(2.4,rolling+(hills if dem.is_empty() else 0.0)),smoothstep(6.8,65 if not dem.is_empty() else 36,d))
+	if region==3:return rolling+3.4*sin(x*.032+sin(z*.012))*cos(z*.012)
+	if region==2:
+		var lake=Vector2(x-225,z+280).length()
+		rolling=lerpf(-1.8,rolling,smoothstep(115,190,lake))
+	return lerpf(bed,maxf(-1.8 if region==2 else 2.4,rolling+(hills if dem.is_empty() else 0.0)),smoothstep(6.8,65 if not dem.is_empty() else 36,d))
 # Exact interpolation of the rendered terrain triangles (4 m grid).
 # The horse and props sample this rather than the continuous noise function.
 func ground(x:float,z:float)->float:
@@ -209,6 +230,14 @@ func make_river()->void:
 	node.mesh=st.commit()
 	node.material_override=m
 	add_child(node)
+	if region==2:
+		var lake=MeshInstance3D.new()
+		var plane=PlaneMesh.new()
+		plane.size=Vector2(380,380)
+		lake.mesh=plane
+		lake.material_override=m
+		lake.position=Vector3(225,.28,-280)
+		add_child(lake)
 func build_horizon()->void:
 	var prefab:PackedScene=game.custom_scene("mountain")
 	if not prefab:return
@@ -326,7 +355,7 @@ func make_decor(c:Vector2i)->void:
 		var a:Dictionary=decor_assets[name]
 		var rock=name=="scanned_rock"
 		var transforms:Array[Transform3D]=[]
-		var count=20 if rock else [85,180,320][game.quality_mode]
+		var count=20 if rock else int([85,180,320][game.quality_mode]*(.12 if region==3 else (.5 if region==5 else 1.0)))
 		for i in range(count):
 			var p=Vector3(rng.randf_range(0,DECOR_CELL),0,rng.randf_range(0,DECOR_CELL))
 			var wx=p.x+n.position.x
@@ -357,7 +386,7 @@ func make_decor(c:Vector2i)->void:
 		n.add_child(inst)
 	# Forest clusters in two valleys, fitted real trees with scale preserved.
 	var forest=Vector2(n.position.x,n.position.z).distance_to(Vector2(-430,340))<220
-	for i in range(9 if forest else 2):
+	for i in range(0 if region==3 else (12 if region in [2,4] else (9 if forest else 2))):
 		var p=Vector3(rng.randf_range(3,61),0,rng.randf_range(3,61))
 		var wx=p.x+n.position.x
 		var wz=p.z+n.position.z
@@ -380,24 +409,39 @@ func step(dt:float,throttle:float,turn:float,boost:bool=false)->void:
 	if not started or photo_mode:return
 	notice_timer=maxf(0,notice_timer-dt)
 	weather_clock+=dt
-	wetness=move_toward(wetness,1.0 if weather_mode==2 else 0.0,dt*(.035 if weather_mode==2 else .012))
+	if is_instance_valid(live_world):live_world.tick(dt)
+	needs_clock+=dt
+	if needs_clock>5:
+		needs_clock=0
+		var h=game.profile.stable.horse(game.horse_variant)
+		h.hunger=maxf(0,h.hunger-.25*(1+velocity/8))
+		h.thirst=maxf(0,h.thirst-.35*(1+velocity/8))
+		game.profile.save_file()
+	wetness=move_toward(wetness,1.0 if weather_mode==2 and region!=3 else 0.0,dt*(.035 if weather_mode==2 else .012))
 	terrain_material.set_shader_parameter("rain_wetness",wetness)
 	if absf(wetness-last_native_wetness)>.04 or (wetness==0.0 and last_native_wetness!=0.0):
-		NativeTerrain.wet(native_terrain,wetness)
+		NativeTerrain.wet(native_terrain,wetness,terrain_tint)
 		last_native_wetness=wetness
 	var solar=sin(weather_clock*.0015)
-	game.sun_light.rotation_degrees=Vector3((-16 if evening else -43)+solar*9,-45+weather_clock*.045,0)
+	game.sun_light.rotation_degrees=Vector3((-16 if evening else (-5 if night else -43))+solar*9,-45+weather_clock*.045,0)
 	if weather_clock>=next_cloud_update:
 		game.sky_material.set_shader_parameter("cloud_offset",Vector2(weather_clock*.45,weather_clock*.19))
 		next_cloud_update=weather_clock+.5
 	update_herd(dt)
+	if not mounted:
+		velocity=0
+		air=0
+		mount.animate(dt,0,false,0)
+		return
 	var old=mount.position
 	var wet=ground(old.x,old.z)<.24
-	var target=0.0 if throttle<0 else (4.0 if throttle==0 else (15.0 if boost and stamina>0 else [1.8,4.8,10.8][gait_mode]))
+	var target=0.0 if throttle<0 else (4.0 if throttle==0 else (15.0 if boost and stamina>0 else [1.8,4.8,8.2,12.0][gait_mode]))
 	var rain_wet=weather_mode==2 or wetness>.25
 	terrain_label="ГОЛЫН ГАРЦ" if wet else ("НОЙТОН ХӨРС" if rain_wet else "ХЭЭРИЙН ХӨРС")
 	if wet:target=minf(target,5.6)
 	elif rain_wet:target=minf(target,12.6)
+	var care=game.profile.stable.horse(game.horse_variant)
+	if minf(care.hunger,care.thirst)<25:target=minf(target,7.5)
 	if stamina<15.0 and throttle>0:target=minf(target,8.5+stamina*.14)
 	var ahead=old+Vector3(-sin(heading),0,-cos(heading))*2.5
 	var slope=clampf((ground(ahead.x,ahead.z)-ground(old.x,old.z))/2.5,-.35,.35)
@@ -463,7 +507,7 @@ func camera_update(dt:float,instant:bool=false)->void:
 	if not is_instance_valid(mount):return
 	if is_instance_valid(rain):
 		rain.position=game.camera.position+Vector3(0,5,-4)
-		rain.emitting=weather_mode==2
+		rain.emitting=weather_mode==2 and region!=3
 	if photo_mode:
 		game.sound.update(dt,0,0,0,false,true,100,mount.global_position)
 		var target=mount.position+Vector3.UP*1.12
@@ -497,17 +541,29 @@ func apply_sun()->void:
 	game.sky_material.set_shader_parameter("weather_tint",game.sun_light.light_color)
 	game.sky_material.set_shader_parameter("overcast",.85 if weather_mode==2 else (.45 if weather_mode==1 else 0.0))
 	game.sky_material.set_shader_parameter("golden",.85 if evening else 0.0)
+	game.sky_material.set_shader_parameter("night_amount",1.0 if night else 0.0)
+	if region==3 and weather_mode==2:
+		game.sky_env.fog_light_color=Color("#b39b72")
+		game.sky_env.fog_density=.013
+	else:game.sky_env.fog_light_color=Color("#a3b9cf")
 	if weather_mode==2:
 		game.sun_light.light_color=Color("#b4c8d6")
 		game.sun_light.light_energy=.42
 		game.sky_env.ambient_light_color=Color("#becbd4")
 		game.sky_material.set_shader_parameter("weather_tint",game.sun_light.light_color)
-	if is_instance_valid(rain):rain.emitting=weather_mode==2
+	if night:
+		game.sun_light.light_color=Color("#a7b7ed")
+		game.sun_light.light_energy=.18
+		game.sky_env.ambient_light_color=Color("#6476ae")
+		game.sky_env.ambient_light_energy=.28
+	if is_instance_valid(rain):rain.emitting=weather_mode==2 and region!=3
 	game.sound.weather(3 if weather_mode==2 else 0)
 func _exit_tree()->void:
 	if is_instance_valid(game):
 		game.get_viewport().use_occlusion_culling=previous_occlusion
 		game.sky_material.set_shader_parameter("cloud_offset",Vector2.ZERO)
+		game.sky_material.set_shader_parameter("night_amount",0.0)
+		game.sky_env.fog_light_color=Color("#9db9d1")
 	if is_instance_valid(hud):hud.queue_free()
 
 
@@ -642,7 +698,7 @@ func build_rain()->void:
 func cycle_weather()->void:
 	weather_mode=(weather_mode+1)%3
 	apply_sun()
-	quest_notice=["ЦЭЛМЭГ","ҮҮЛЭРХЭГ","БОРОО"][weather_mode]
+	quest_notice=["ЦЭЛМЭГ","ҮҮЛЭРХЭГ","ШОРООН ШУУРГА" if region==3 else "БОРОО"][weather_mode]
 	notice_timer=2
 func toggle_photo()->void:
 	photo_mode=not photo_mode
@@ -693,3 +749,76 @@ func export_heightmap()->void:
 		file.close()
 	quest_notice="ГАЗРЫН ӨНДӨРШИЛ ХАДГАЛАГДЛАА" if error==OK else "ӨНДӨРШИЛ ХАДГАЛЖ ЧАДСАНГҮЙ"
 	notice_timer=5
+
+
+func apply_season()->void:
+	var palette=[Color("#d6d0a2"),Color.WHITE,Color("#d9ab6f"),Color("#b7c8de")]
+	var region_colors=[Color.WHITE,Color("#a7ba8f"),Color("#a6b9af"),Color("#d9b77a"),Color("#9bbc88"),Color("#bac9d8"),Color("#d5caa3")]
+	terrain_tint=palette[season]*region_colors[region]
+	terrain_material.set_shader_parameter("region_tint",terrain_tint)
+	terrain_material.set_shader_parameter("snow",.72 if season==3 or region==5 else 0.0)
+	terrain_material.set_shader_parameter("desert",1.0 if region==3 else 0.0)
+	NativeTerrain.wet(native_terrain,wetness,terrain_tint)
+func cycle_season()->void:
+	season=(season+1)%4
+	apply_season()
+func cycle_day()->void:
+	if night:
+		night=false
+		evening=false
+	elif evening:
+		night=true
+		evening=false
+	else:evening=true
+	apply_sun()
+func toggle_mount()->void:
+	if velocity>1.0 or air>.01:return
+	mounted=not mounted
+	mount.is_dismounted=not mounted
+	mount.dynamics.initialized=false
+	for rein in mount.reins:rein.visible=mounted
+	quest_notice="МОРДСОН" if mounted else "МОРИНООС БУУЛАА"
+	notice_timer=2.0
+func care_horse(action:int)->void:
+	if mounted or velocity>.5:return
+	if game.profile.stable.care(game.horse_variant,action):
+		mount.care_pose=.8 if action>0 else .2
+		stamina=minf(100,stamina+5)
+		game.profile.save_file()
+		quest_notice=["МОРИО ИЛЛЭЭ","МОРИО ХООЛЛОЛОО","МОРИО УСАЛЛАА"][action]
+		notice_timer=2.0
+
+
+func build_region_landmark()->void:
+	if region==6:
+		for i in range(3):
+			var scene=game.custom_scene("grandstand")
+			if scene:
+				var stand=scene.instantiate()
+				add_child(stand)
+				var x=-190+i*24
+				Scale.fit(stand,Vector3(x,ground(x,90),90),Vector3(18,0,0),0)
+		var scene=game.custom_scene("naadam_banner")
+		if scene:
+			var banner=scene.instantiate()
+			add_child(banner)
+			Scale.fit(banner,Vector3(-160,ground(-160,110),110),Vector3(10,0,0),0)
+	if region==1:
+		var x=river_x(-220)+14.0
+		var z=-220.0
+		var cliff=game.custom_scene("scanned_rock")
+		if cliff:
+			for i in range(4):
+				var rock=cliff.instantiate()
+				add_child(rock)
+				var px=x+i*2.4
+				Scale.fit(rock,Vector3(px,ground(px,z),z),Vector3(4,7,4),i*.6)
+		var water=MeshInstance3D.new()
+		var quad=QuadMesh.new()
+		quad.size=Vector2(4,7)
+		water.mesh=quad
+		var mat=ShaderMaterial.new()
+		mat.shader=preload("res://cascade.gdshader")
+		water.material_override=mat
+		add_child(water)
+		water.position=Vector3(x+2,ground(x,z)+3.5,z-2.2)

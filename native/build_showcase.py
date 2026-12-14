@@ -4,11 +4,11 @@ New models are parsed at runtime from GLB to avoid cross-version import binaries
 from pathlib import Path
 import struct, hashlib, subprocess, sys
 root=Path(__file__).resolve().parent
-# V25 builds on the exact prior standalone package, retaining all its licensed
+# V28 builds on the exact prior standalone package, retaining all its licensed
 # assets and imported resources. Pass the prior EXE as the first argument.
-old=Path(sys.argv[1]) if len(sys.argv)>1 else root.parent/'dist'/'Khuleg-Ultra-V24.exe'
-out=root.parent/'dist'/'Khuleg-Hyper-V25.exe'
-pack=root.parent/'dist'/'Khuleg-Hyper-V25.pck'
+old=Path(sys.argv[1]) if len(sys.argv)>1 else root.parent/'dist'/'Khuleg-Hyper-V25.exe'
+out=root.parent/'dist'/'Khuleg-Living-V28.exe'
+pack=root.parent/'dist'/'Khuleg-Living-V28.pck'
 out.parent.mkdir(parents=True,exist_ok=True)
 def align(n):return (n+15)&~15
 with old.open('rb') as f:
@@ -22,12 +22,17 @@ with old.open('rb') as f:
   if name.endswith(('.gd.remap','.gdc')) or name=='main.tscn.remap' or name.startswith('.godot/exported/'):continue
   f.seek(start+base+offset);blob=f.read(size);assert hashlib.md5(blob).digest()==digest,name;data[name]=blob
  f.seek(0);exe=bytearray(f.read(start))
-for name in ['race.gd','open_steppe.gd','horse.gd','horse_coat.gdshader','ride_surface.gd','steppe_hud.gd','sky.gdshader','terrain_native.gd','mount_physics.gd','addons/terrain_3d/terrain.gdextension','addons/terrain_3d/LICENSE.txt']:
+for name in ['race.gd','stable_profile.gd','stable_showroom.gd','presentation.gd','open_steppe.gd','horse.gd','horse_coat.gdshader','ride_surface.gd','steppe_hud.gd','sky.gdshader','terrain_native.gd','mount_physics.gd','living_world.gd','cascade.gdshader','open_steppe.gdshader','addons/terrain_3d/terrain.gdextension','addons/terrain_3d/LICENSE.txt']:
  data[name]=(root/name).read_bytes()
 if not (root/'assets/v25/khustai_dem.f32').exists():
  subprocess.run([sys.executable,str(root/'download_v25_dem.py')],check=True)
 for path in (root/'assets/v25').glob('khustai_dem.*'):
  data['assets/v25/'+path.name]=path.read_bytes()
+for key,lat,lon in [('orkhon',46.785,101.962),('khuvsgul',50.47,100.16),('gobi',43.76,102.25),('khentii',47.99,107.45),('altai',48.50,88.10),('khui',47.88,106.48)]:
+ if not (root/'assets/v28'/f'{key}_dem.f32').exists():
+  subprocess.run([sys.executable,str(root/'download_v28_dem.py'),key,str(lat),str(lon)],check=True)
+for path in (root/'assets/v28').glob('*_dem.*'):
+ data['assets/v28/'+path.name]=path.read_bytes()
 # Build format-v2 directory, relative file offsets and per-file digests.
 directory=bytearray();payload=bytearray()
 for name,blob in sorted(data.items()):

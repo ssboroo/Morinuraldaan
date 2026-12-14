@@ -53,10 +53,10 @@ static func packed_texture(source:Texture2D,alpha:float,size:int)->Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-static func wet(t:Node3D,amount:float)->void:
+static func wet(t:Node3D,amount:float,tint:Color=Color.WHITE)->void:
 	if not is_instance_valid(t):return
 	for i in range(2):
 		var a=t.assets.get_texture(i)
 		if a:
 			a.roughness=-.32*amount
-			a.albedo_color=Color.WHITE.lerp(Color(.72,.76,.74,1),amount)
+			a.albedo_color=tint.lerp(tint*Color(.72,.76,.74,1),amount)

@@ -203,9 +203,15 @@ func build_showroom()->void:
 	block(gallery,Rect2(x-22,30,w+44,2),GOLD)
 	caption(gallery,"ХҮЛЭГ   /   МОРИН САН",Rect2(x,45,w-185,35),24,GOLD)
 	button(gallery,"БУЦАХ" if full_showroom else "БҮТЭН ДЭЛГЭЦ",Rect2(x+w-160,43,160,35),toggle_full_showroom)
-	for i in range(5):
-		var b=button(gallery,game.HORSE_NAMES[i],Rect2(x+i*(w/5),88,w/5-8,38),choose_horse.bind(i))
-		if i==game.horse_variant:b.add_theme_stylebox_override("normal",boxstyle(Color("#63502f"),GOLD))
+	var roster=OptionButton.new()
+	roster.position=Vector2(x,88)
+	roster.size=Vector2(w,38)
+	gallery.add_child(roster)
+	for i in range(game.HORSE_NAMES.size()):
+		roster.add_item("%02d · %s · %s"%[i+1,game.HORSE_NAMES[i],game.profile.stable.temperament(i)],i)
+		roster.set_item_disabled(i,not game.profile.stable.available(i))
+	roster.select(game.horse_variant)
+	roster.item_selected.connect(choose_horse)
 	showroom=Showroom.new()
 	showroom.position=Vector2(x,body_y)
 	showroom.size=Vector2(w,body_h)

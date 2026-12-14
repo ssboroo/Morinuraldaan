@@ -202,12 +202,13 @@ func apply_studio_coat()->void:
 			if source.roughness_texture:material.set_shader_parameter("coat_rough",source.roughness_texture)
 			material.set_shader_parameter("use_dye",horse.user_horse and not horse.unique_horse)
 			material.set_shader_parameter("dye",horse.coat)
+			if horse.roster_index>=5:material.set_shader_parameter("use_dye",true)
 			child.set_surface_override_material(i,material)
 			detail_material_count+=1
 func cycle_gait()->void:
-	var speeds=[0.0,1.8,4.8,14.5]
+	var speeds=[0.0,1.8,4.8,8.0,14.5]
 	var index=speeds.find(gait_speed)
-	gait_speed=speeds[(index+1)%4]
+	gait_speed=speeds[(index+1)%speeds.size()]
 func toggle_lighting()->void:
 	studio_day=not studio_day
 	env.background_color=Color("#4c615c") if studio_day else Color("#0d1c1a")

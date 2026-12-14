@@ -49,6 +49,9 @@ var landing_compression:float=0.0
 var previous_airborne=false
 var animation_speed:float=1.0
 var dynamics=preload("res://mount_physics.gd").new()
+var roster_index:int=0
+var is_dismounted=false
+var care_pose:float=0.0
 var dynamic_coat_materials:Array[ShaderMaterial]=[]
 var dynamic_standard_materials:Array[StandardMaterial3D]=[]
 func set_ground_pose(slope:float,cross:float,dt:float)->void:
@@ -108,8 +111,9 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	trunk = joint(self,Vector3.ZERO)
 	create_contact_shadow()
 	# Licensed, fully rigged 119k triangle horse with racing tack.
-	horse_color_index=clampi(variant,0,4)
-	variant=clampi(variant,0,HORSES.size()-1)
+	roster_index=clampi(variant,0,29)
+	horse_color_index=roster_index%5
+	variant=clampi(horse_color_index,0,HORSES.size()-1)
 	var custom_horse_path:="res://assets/custom/horse.glb"
 	var custom_horse:=ResourceLoader.exists(custom_horse_path)
 	user_horse=custom_horse
@@ -145,6 +149,22 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		for an in anim.get_animation_list():
 			if an != "RESET":
 				anim.get_animation(an).loop_mode = Animation.LOOP_LINEAR
+		if anim.has_animation("Gallop") and not anim.has_animation("Canter"):
+			var lib=AnimationLibrary.new()
+			var canter=anim.get_animation("Gallop").duplicate(true) as Animation
+			canter.resource_name="Canter"
+			for t in range(canter.get_track_count()):
+				if canter.track_get_type(t)!=Animation.TYPE_ROTATION_3D:continue
+				var path=str(canter.track_get_path(t))
+				if "Front_" in path or "Hind_" in path:
+					var base=canter.track_get_key_value(t,0) as Quaternion
+					for k in range(canter.track_get_key_count(t)):
+						var q=canter.track_get_key_value(t,k) as Quaternion
+						canter.track_set_key_value(t,k,base.slerp(q,.72))
+			if anim.has_animation_library(""):anim.get_animation_library("").add_animation("Canter",canter)
+			else:
+				lib.add_animation("Canter",canter)
+				anim.add_animation_library("",lib)
 		if anim.has_animation("Idle"):
 			anim.play("Idle")
 	horse_skeleton=find_skeleton(visual)
@@ -300,11 +320,12 @@ func refine_horse_material(n:Node)->void:
 		for i in range(n.mesh.get_surface_count()):
 			var original:Material=n.mesh.surface_get_material(i)
 			if original is StandardMaterial3D:
-				if user_horse and not unique_horse and original.albedo_texture:
+				if user_horse and (not unique_horse or roster_index>=5) and original.albedo_texture:
 					var shader:=ShaderMaterial.new()
 					shader.shader=preload("res://horse_coat.gdshader")
 					shader.set_shader_parameter("coat_tex",original.albedo_texture)
 					shader.set_shader_parameter("coat_normal",original.normal_texture)
+					shader.set_shader_parameter("variant_tint",1.0 if roster_index>=5 else 0.0)
 					shader.set_shader_parameter("dye",coat)
 					shader.set_shader_parameter("light_mane",1.0 if horse_color_index==3 else 0.0)
 					n.set_surface_override_material(i,shader)
@@ -377,7 +398,7 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 	elapsed += delta*(2.0+speed*0.37)
 	# Preserve phase on gait transitions and use stride-relative playback rate.
 	# The source clips are authored rig animation, not motion-capture recordings.
-	var clip:String="Idle" if speed<.65 else ("Walk" if speed<2.4 else ("Trot" if speed<6.5 else "Gallop"))
+	var clip:String="Idle" if speed<.65 else ("Walk" if speed<2.4 else ("Trot" if speed<6.5 else ("Canter" if speed<10.0 else "Gallop")))
 	if last_gait=="Walk" and speed>=.65 and speed<2.7:clip="Walk"
 	if last_gait=="Trot" and speed>=2.1 and speed<6.8:clip="Trot"
 	if airborne:clip="Gallop"
@@ -386,7 +407,7 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 	landing_compression=move_toward(landing_compression,0.0,delta*.48)
 	if anim and anim.has_animation(clip):
 		var length:float=anim.get_animation(clip).length
-		var stride:float=1.8 if clip=="Walk" else (3.4 if clip=="Trot" else 6.6)
+		var stride:float=1.8 if clip=="Walk" else (3.4 if clip=="Trot" else (4.8 if clip=="Canter" else 6.6))
 		var desired:float=1.0 if clip=="Idle" or airborne else clampf(speed*length/stride,.48,1.75)
 		animation_speed=lerpf(animation_speed,desired,clampf(delta*9,0,1))
 		if anim.current_animation!=clip:
@@ -407,7 +428,7 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 	rider.rotation.x=lerpf(rider.rotation.x,-.03-intensity*.10+beat*.035-ground_pitch*.25,clampf(delta*12,0,1))
 	rider.rotation.z=lerpf(rider.rotation.z,turn*.035-ground_roll*.25,clampf(delta*7,0,1))
 	if airborne:rider.rotation.x=-.22
-	if rider_anim:
+	if rider_anim and not is_dismounted:
 		var key:="gallop" if speed>4 else "idle"
 		if rider_clips.has(key):
 			if rider_anim.current_animation!=rider_clips[key]:rider_anim.play(rider_clips[key],.20)
@@ -421,6 +442,23 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 		var shift:=trunk.to_local(horse_skeleton.to_global(horse_skeleton.get_bone_global_pose(seat_bone).origin))-seat_rest_world
 		mount.position=Vector3(0,seat_height+clampf(shift.y,-0.13,0.13),mount_z+clampf(shift.z,-0.10,0.10))
 	dynamics.update(self,delta,speed,turn,airborne)
+	if is_dismounted:
+		rider.rotation=Vector3.ZERO
+		rider.position=rider.position.lerp(Vector3(.80,-seat_height+.86,0),clampf(delta*7,0,1))
+		if human_skeleton:
+			for id in range(human_skeleton.get_bone_count()):
+				human_skeleton.set_bone_pose_rotation(id,human_skeleton.get_bone_pose_rotation(id).slerp(human_skeleton.get_bone_rest(id).basis.get_rotation_quaternion(),clampf(delta*5,0,1)))
+	else:rider.position=rider.position.lerp(Vector3.ZERO,clampf(delta*8,0,1))
+	if horse_skeleton:
+		care_pose=move_toward(care_pose,0.0,delta*.45)
+		var neck=horse_skeleton.find_bone("Neck2")
+		if neck>=0:
+			var q=horse_skeleton.get_bone_pose_rotation(neck)
+			horse_skeleton.set_bone_pose_rotation(neck,q*Quaternion(Vector3.RIGHT,care_pose*.22+sin(elapsed*.72)*.012))
+		var jaw=horse_skeleton.find_bone("Jaw")
+		if jaw>=0:
+			var q=horse_skeleton.get_bone_pose_rotation(jaw)
+			horse_skeleton.set_bone_pose_rotation(jaw,q*Quaternion(Vector3.RIGHT,care_pose*.045*(1+sin(elapsed*3.0))))
 	update_reins()
 	update_stirrups()
 
@@ -430,9 +468,9 @@ func update_stirrups()->void:
 		var bone:=human_skeleton.find_bone("Foot_L" if i==0 else "Foot_R")
 		if bone<0:continue
 		var foot:=trunk.to_local(human_skeleton.to_global(human_skeleton.get_bone_global_pose(bone).origin))
-		var side:= -1.0 if foot.x<0 else 1.0
+		var side:= (-1.0 if i==0 else 1.0) if is_dismounted else (-1.0 if foot.x<0 else 1.0)
 		var pos:=foot+Vector3(side*0.015,-0.055,-0.035)
-		if not rider.visible:pos=mount.position+Vector3(side*0.32,-0.65,0.06)
+		if not rider.visible or is_dismounted:pos=mount.position+Vector3(side*0.32,-0.65,0.06)
 		stirrups[i].position=pos
 		var from:=mount.position+Vector3(side*0.26,-0.25,0.02)
 		var to:=pos+Vector3(0,0.06,0)

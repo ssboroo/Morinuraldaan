@@ -7,6 +7,9 @@ uniform sampler2D stone_normal:hint_normal,filter_linear_mipmap_anisotropic,repe
 uniform sampler2D soil:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D soil_normal:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform float rain_wetness=0.0;
+uniform vec4 region_tint:source_color=vec4(1.0);
+uniform float snow=0.0;
+uniform float desert=0.0;
 varying vec3 world;
 varying float slope;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -26,6 +29,8 @@ void fragment(){
 	ALBEDO*=mix(.73,1.0,smoothstep(-.5,1.3,world.y));
 	NORMAL_MAP=mix(mix(texture(meadow_normal,uv/2.7).rgb,texture(stone_normal,uv/3.0).rgb,rock),texture(soil_normal,uv/2.8).rgb,dirt);
 	NORMAL_MAP_DEPTH=.72;
-	ALBEDO*=mix(1.0,.70,rain_wetness);
+	ALBEDO=mix(ALBEDO,texture(soil,uv/3.0).rgb*vec3(1.25,1.12,.82),desert*.9);
+	ALBEDO=mix(ALBEDO,vec3(.84,.9,.94),snow*smoothstep(.2,.8,broad)*(1.0-bank));
+	ALBEDO*=region_tint.rgb*mix(1.0,.70,rain_wetness);
 	ROUGHNESS=mix(mix(.92,.57,bank),.47,rain_wetness);
 }

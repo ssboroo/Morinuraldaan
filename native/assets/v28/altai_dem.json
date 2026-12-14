@@ -1,0 +1,18 @@
+{
+  "center_lat": 48.5,
+  "center_lon": 88.1,
+  "spacing_m": 4,
+  "width": 385,
+  "height": 385,
+  "actual_elevation_min_m": 2202.7650235181563,
+  "actual_elevation_max_m": 2856.922729379417,
+  "source_pixel_spacing_m": 6.33108831266557,
+  "source": "https://registry.opendata.aws/terrain-tiles/",
+  "tile_zoom": 14,
+  "tile_bounds": [
+    12201,
+    5660,
+    12202,
+    5661
+  ]
+}
