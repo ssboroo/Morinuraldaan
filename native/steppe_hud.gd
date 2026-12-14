@@ -61,6 +61,7 @@ func _draw()->void:
 	draw_line(q,q+Vector2(-sin(world.heading),-cos(world.heading))*13,white,2.5,true)
 	text_at("↑ N",Vector2(w-244,44),14,gold)
 	var nearest=world.nearest_place()
+	text_at("TERRAIN3D · DEM" if is_instance_valid(world.native_terrain) else "DEM · COMPATIBILITY",Vector2(w-254,304),13,gold)
 	text_at(nearest.label+"  %d м"%roundi(nearest.distance),Vector2(w-254,280),16,gold)
 	if not target.done and world.quest_distance()<28 and world.velocity<1.8:
 		draw_rect(Rect2(w/2-178,h*.68,356,46),Color(.051,.067,.09,.92))

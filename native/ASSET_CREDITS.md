@@ -33,3 +33,7 @@ Original generated promotional artwork for KHULEG: hero, five track illustration
 - https://polyhaven.com/a/dirt
 - https://polyhaven.com/a/grass_path_2
 4K diffuse and OpenGL normal JPGs from Poly Haven, CC0 (https://polyhaven.com/license). Downloaded using the official API and checked against its MD5 entries. See download_v24_textures.py.
+
+## V25 — terrain
+- Terrain3D v1.0.2-stable (MIT): https://github.com/TokisanGames/Terrain3D/releases/tag/v1.0.2-stable — pinned release archive, Windows x64 runtime DLL; license shipped alongside DLL.
+- Terrain Tiles (Mapzen), https://registry.opendata.aws/terrain-tiles/ ; attribution https://github.com/tilezen/joerd/blob/master/docs/attribution.md . SRTM data courtesy of the U.S. Geological Survey. Downloaded four zoom-14 Terrarium tiles near 47.78 N, 106.05 E; 30 m nominal source elevation resampled to 4 m gameplay spacing. Terrain is vertically rebased/scaled and gameplay river is authored.

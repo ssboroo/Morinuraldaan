@@ -4,6 +4,7 @@ uniform vec4 weather_tint:source_color=vec4(1.0);
 uniform float overcast=0.0;
 uniform float golden=0.0;
 uniform float cloud_quality=0.0;
+uniform vec2 cloud_offset=vec2(0.0);
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float v=0.0;float a=0.52;for(int i=0;i<5;i++){v+=a*n(p);p=p*2.05+vec2(11.7,7.3);a*=0.5;}return v;}
@@ -15,6 +16,7 @@ float noise3(vec3 p){
 	return mix(a,b,f.z);
 }
 float cloud_density(vec3 p){
+	p.xz+=cloud_offset;
 	float shape=noise3(p*.013)*.65+noise3(p*.031)*.25+noise3(p*.082)*.10;
 	float layer=smoothstep(0.0,.2,p.y/240.0)*(1.0-smoothstep(.65,1.0,p.y/240.0));
 	return max(0.0,shape-(.52-overcast*.13))*layer*1.7;
@@ -41,7 +43,7 @@ void sky(){
 	vec3 horizon=vec3(0.56,0.73,0.88);
 	vec3 top=vec3(0.045,0.26,0.62);
 	vec3 skycol=mix(horizon,top,pow(y,0.46));
-	vec2 uv=EYEDIR.xz/(max(y,0.045)+0.20)*2.0+vec2(0.7,2.3);
+	vec2 uv=EYEDIR.xz/(max(y,0.045)+0.20)*2.0+vec2(0.7,2.3)+cloud_offset*.001;
 	float cloud=fbm(uv*1.4);
 	float mask=smoothstep(0.52,0.69,cloud)*smoothstep(0.015,0.16,y);
 	vec3 shade=mix(vec3(0.78,0.84,0.91),vec3(1.0,0.99,0.96),smoothstep(0.53,0.77,cloud));

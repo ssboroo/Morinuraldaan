@@ -40,6 +40,7 @@ var rank_flash:=0.0
 var peak_speed:=0.0
 var crashes:=0
 var quality_mode:=1
+var fsr_mode:=0
 var master_volume:=80.0
 var terrain_chunks:=0
 var graphics_label:Label
@@ -219,6 +220,7 @@ func _ready() -> void:
 	var gfx:=ConfigFile.new()
 	if gfx.load("user://graphics_v15.cfg")==OK:
 		quality_mode=clampi(int(gfx.get_value("graphics","quality",1)),0,2)
+		fsr_mode=clampi(int(gfx.get_value("graphics","fsr",0)),0,4)
 		master_volume=clampf(float(gfx.get_value("graphics","volume",80)),0,100)
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(master_volume/100.0,0.001)))
 	horse_variant=profile.stable.selected
@@ -285,6 +287,30 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		presentation.play_intro()
+	if "--v25-test" in OS.get_cmdline_user_args() or "--v25-native-test" in OS.get_cmdline_user_args():
+		start_exploration()
+		var w=exploration
+		assert(w.dem.size()==385*385)
+		assert(w.dem_min>1000 and w.dem_min<2000)
+		if "--v25-native-test" in OS.get_cmdline_user_args():
+			assert(is_instance_valid(w.native_terrain))
+			for x in [-512,0,512]:
+				assert(absf(w.ground(x,128)-w.height_field(x,128))<.15)
+			print("Terrain3D native loaded, regions: ",w.terrain_count)
+		for i in range(12):w.step(.05,1,.2,true)
+		assert(w.mount.dynamics.initialized and w.mount.dynamics.solved>0)
+		assert(w.mount.dynamics.sweat>0)
+		w.weather_mode=2
+		for i in range(32):w.step(.05,1,0,false)
+		if is_instance_valid(w.native_terrain):assert(w.native_terrain.assets.get_texture(0).roughness<0)
+		assert(w.wetness>0 and w.weather_clock>0)
+		w.weather_mode=0
+		var wet=w.wetness
+		w.step(.5,1,0,false)
+		assert(w.wetness<wet)
+		show_home()
+		print("V25: actual DEM, mounted limb IK, tail spring, dynamic weather and return OK")
+		get_tree().quit()
 	if "--v24-test" in OS.get_cmdline_user_args():
 		var old_quality=quality_mode
 		quality_mode=2
@@ -440,6 +466,7 @@ func _ready() -> void:
 		assert(absf(exploration.ground(0,0)-exploration.ground(exploration.river_x(0),0))<.01)
 		var origin:Vector3=exploration.mount.position
 		for i in range(350):exploration.step(.016,1.0,.0,true)
+		print("V19 ride-out displacement: ", exploration.mount.position.distance_to(origin), " speed: ", exploration.velocity)
 		assert(exploration.mount.position.distance_to(origin)>10)
 		assert(exploration.velocity<=15 and exploration.mount.gait_phase>=0 and exploration.mount.gait_phase<=1)
 		exploration.mount.position=Vector3(350,exploration.ground(350,350),350)
@@ -1468,6 +1495,15 @@ func build_ui()->void:
 		save_graphics()
 		build_course())
 	settings_box.add_child(quality)
+	var fsr=OptionButton.new()
+	for item in ["FSR 2 / АВТО","FSR 2 / ЧАНАР 77%","FSR 2 / ТЭНЦВЭР 67%","FSR 2 / ХУРД 50%","FSR 2 / NATIVE 100%"]:fsr.add_item(item)
+	fsr.select(fsr_mode)
+	fsr.disabled=RenderingServer.get_current_rendering_method()!="forward_plus"
+	fsr.item_selected.connect(func(i:int):
+		fsr_mode=i
+		configure_graphics()
+		save_graphics())
+	settings_box.add_child(fsr)
 	graphics_label=Label.new()
 	graphics_label.text="RENDERER  ·  "+RenderingServer.get_current_rendering_method().to_upper()
 	graphics_label.modulate=menu_gold
@@ -1816,6 +1852,7 @@ func position_horses(delta:float,turn:float)->void:
 	player.rotation.y=-atan2(curve(distance+2)-curve(distance),2.0)-turn*0.13
 	player.set_ground_pose((height(distance+1)-height(distance-1))/2.0,0,delta)
 	player.animate(delta,speed,air>0,turn,vert)
+	if state=="race":player.dynamics.race_ground(player,self,air)
 	player.contact_shadow(air)
 	for h in rivals:
 		h.visible=state!="menu"
@@ -1825,6 +1862,7 @@ func position_horses(delta:float,turn:float)->void:
 		h.rotation.y=-atan2(curve(d+2)-curve(d),2.0)
 		h.set_ground_pose((height(d+1)-height(d-1))/2.0,0,delta)
 		h.animate(delta,float(h.get_meta("current_v",0.0)) if state=="race" else 0.0,float(h.get_meta("ai_air",0.0))>0.01,float(h.get_meta("ai_turn",0.0)),float(h.get_meta("ai_vert",0.0)))
+		if state=="race" and h.global_position.distance_to(player.global_position)<45: h.dynamics.race_ground(h,self,float(h.get_meta("ai_air",0.0)))
 		h.contact_shadow(float(h.get_meta("ai_air",0.0)))
 
 func _input(event:InputEvent)->void:
@@ -2715,10 +2753,11 @@ func configure_graphics()->void:
 	var ultra:=advanced and quality_mode>0
 	var vp=get_viewport()
 	# FSR2 has its own temporal reconstruction; use standalone TAA at native resolution.
-	vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR2 if advanced and quality_mode==1 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale=.77 if advanced and quality_mode==1 else 1.0
-	vp.use_taa=advanced and quality_mode==2
-	vp.msaa_3d=Viewport.MSAA_DISABLED if advanced and quality_mode>0 else Viewport.MSAA_2X
+	var fsr_active=advanced and (fsr_mode>0 or quality_mode==1)
+	vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR2 if fsr_active else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale=[.77,.77,.67,.50,1.0][fsr_mode] if fsr_active else 1.0
+	vp.use_taa=advanced and quality_mode==2 and not fsr_active
+	vp.msaa_3d=Viewport.MSAA_DISABLED if advanced and (quality_mode>0 or fsr_active) else Viewport.MSAA_2X
 	sky_env.sdfgi_enabled=advanced and quality_mode==2
 	sky_env.sdfgi_cascades=4
 	sky_env.sdfgi_min_cell_size=.5
@@ -2894,6 +2933,7 @@ func end_replay()->void:
 func save_graphics()->void:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("graphics","quality",quality_mode)
+	cfg.set_value("graphics","fsr",fsr_mode)
 	cfg.set_value("graphics","volume",master_volume)
 	cfg.save("user://graphics_v15.cfg")
 

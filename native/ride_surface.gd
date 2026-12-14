@@ -159,7 +159,7 @@ func emit_contact(p:Vector3,speed:float)->void:
 	last_contact=elapsed
 	var height:float=world.ground(p.x,p.z)
 	var wet=height<.28
-	var rainy=world.weather_mode==2
+	var rainy=world.weather_mode==2 or world.wetness>.25
 	var normal:Vector3=world.surface_normal(p.x,p.z)
 	if not wet:
 		var stamp=prints[cursor]

@@ -48,6 +48,9 @@ var ground_roll:float=0.0
 var landing_compression:float=0.0
 var previous_airborne=false
 var animation_speed:float=1.0
+var dynamics=preload("res://mount_physics.gd").new()
+var dynamic_coat_materials:Array[ShaderMaterial]=[]
+var dynamic_standard_materials:Array[StandardMaterial3D]=[]
 func set_ground_pose(slope:float,cross:float,dt:float)->void:
 	ground_pitch=lerpf(ground_pitch,atan(clampf(slope,-.34,.34)),clampf(dt*7,0,1))
 	ground_roll=lerpf(ground_roll,clampf(cross,-.18,.18),clampf(dt*7,0,1))
@@ -305,11 +308,13 @@ func refine_horse_material(n:Node)->void:
 					shader.set_shader_parameter("dye",coat)
 					shader.set_shader_parameter("light_mane",1.0 if horse_color_index==3 else 0.0)
 					n.set_surface_override_material(i,shader)
+					dynamic_coat_materials.append(shader)
 				else:
 					var m:=original.duplicate() as StandardMaterial3D
 					m.metallic=0.0
 					m.roughness=maxf(m.roughness,0.64)
 					n.set_surface_override_material(i,m)
+					if user_horse:dynamic_standard_materials.append(m)
 	for child in n.get_children():
 		refine_horse_material(child)
 
@@ -415,6 +420,7 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 	if horse_skeleton and seat_bone>=0:
 		var shift:=trunk.to_local(horse_skeleton.to_global(horse_skeleton.get_bone_global_pose(seat_bone).origin))-seat_rest_world
 		mount.position=Vector3(0,seat_height+clampf(shift.y,-0.13,0.13),mount_z+clampf(shift.z,-0.10,0.10))
+	dynamics.update(self,delta,speed,turn,airborne)
 	update_reins()
 	update_stirrups()
 

@@ -4,11 +4,11 @@ New models are parsed at runtime from GLB to avoid cross-version import binaries
 from pathlib import Path
 import struct, hashlib, subprocess, sys
 root=Path(__file__).resolve().parent
-# V24 builds on the exact prior standalone package, retaining all its licensed
+# V25 builds on the exact prior standalone package, retaining all its licensed
 # assets and imported resources. Pass the prior EXE as the first argument.
-old=Path(sys.argv[1]) if len(sys.argv)>1 else root.parent/'dist'/'Khuleg-Heritage-V23.exe'
-out=root.parent/'dist'/'Khuleg-Ultra-V24.exe'
-pack=root.parent/'dist'/'Khuleg-Ultra-V24.pck'
+old=Path(sys.argv[1]) if len(sys.argv)>1 else root.parent/'dist'/'Khuleg-Ultra-V24.exe'
+out=root.parent/'dist'/'Khuleg-Hyper-V25.exe'
+pack=root.parent/'dist'/'Khuleg-Hyper-V25.pck'
 out.parent.mkdir(parents=True,exist_ok=True)
 def align(n):return (n+15)&~15
 with old.open('rb') as f:
@@ -22,12 +22,12 @@ with old.open('rb') as f:
   if name.endswith(('.gd.remap','.gdc')) or name=='main.tscn.remap' or name.startswith('.godot/exported/'):continue
   f.seek(start+base+offset);blob=f.read(size);assert hashlib.md5(blob).digest()==digest,name;data[name]=blob
  f.seek(0);exe=bytearray(f.read(start))
-for name in ['race.gd','open_steppe.gd','ride_surface.gd','steppe_hud.gd','sky.gdshader','grass_wind.gdshader','hoof_ik.gd']:
+for name in ['race.gd','open_steppe.gd','horse.gd','horse_coat.gdshader','ride_surface.gd','steppe_hud.gd','sky.gdshader','terrain_native.gd','mount_physics.gd','addons/terrain_3d/terrain.gdextension','addons/terrain_3d/LICENSE.txt']:
  data[name]=(root/name).read_bytes()
-if len(list((root/"assets/v24").glob("*.jpg"))) < 6:
- subprocess.run([sys.executable,str(root/"download_v24_textures.py")],check=True)
-for path in (root/'assets/v24').glob('*.jpg'):
- data['assets/v24/'+path.name]=path.read_bytes()
+if not (root/'assets/v25/khustai_dem.f32').exists():
+ subprocess.run([sys.executable,str(root/'download_v25_dem.py')],check=True)
+for path in (root/'assets/v25').glob('khustai_dem.*'):
+ data['assets/v25/'+path.name]=path.read_bytes()
 # Build format-v2 directory, relative file offsets and per-file digests.
 directory=bytearray();payload=bytearray()
 for name,blob in sorted(data.items()):

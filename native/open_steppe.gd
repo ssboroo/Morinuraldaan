@@ -53,6 +53,14 @@ var photo_pitch=.22
 var photo_distance=7.0
 var photo_drag=false
 var weather_clock:float=0.0
+var wetness:float=0.0
+var last_native_wetness:float=-1.0
+var next_cloud_update:float=0.0
+var dem=PackedFloat32Array()
+var dem_min:float=0.0
+var native_terrain:Node3D
+var previous_occlusion:bool=false
+const NativeTerrain=preload("res://terrain_native.gd")
 var surface_fx:Node3D
 var camera_heading:float=0.0
 var camera_focus:Vector3
@@ -66,14 +74,25 @@ func setup(g:Node)->void:
 	noise.seed=19024
 	noise.frequency=.010
 	noise.fractal_octaves=4
+	var raw=FileAccess.get_file_as_bytes("res://assets/v25/khustai_dem.f32")
+	if raw.size()==385*385*4:
+		dem=raw.to_float32_array()
+		dem_min=dem[0]
+		for h in dem:dem_min=minf(dem_min,h)
+	previous_occlusion=get_viewport().use_occlusion_culling
+	get_viewport().use_occlusion_culling=game.quality_mode>0
 	terrain_material=ShaderMaterial.new()
 	terrain_material.shader=preload("res://open_steppe.gdshader")
 	terrain_material.set_shader_parameter("meadow",preload("res://assets/meadow-grass.jpg"))
 	terrain_material.set_shader_parameter("meadow_normal",preload("res://assets/meadow-normal.jpg"))
 	for pair in [["stone","rock_ground_diff.jpg"],["stone_normal","rock_ground_normal.jpg"],["soil","dirt_diff.jpg"],["soil_normal","dirt_normal.jpg"]]:
 		terrain_material.set_shader_parameter(pair[0],game.external_texture(pair[1]))
-	for z in range(-int(LIMIT),int(LIMIT),TERRAIN_CELL):
-		for x in range(-int(LIMIT),int(LIMIT),TERRAIN_CELL):make_terrain(x,z)
+	if RenderingServer.get_current_rendering_method()=="forward_plus" or "--v25-native-test" in OS.get_cmdline_user_args():
+		native_terrain=NativeTerrain.build(self)
+	if not is_instance_valid(native_terrain):
+		for z in range(-int(LIMIT),int(LIMIT),TERRAIN_CELL):
+			for x in range(-int(LIMIT),int(LIMIT),TERRAIN_CELL):make_terrain(x,z)
+	else:terrain_count=native_terrain.data.get_region_count() if native_terrain.data.has_method("get_region_count") else 4
 	make_river()
 	build_horizon()
 	for name in ["scanned_grass","scanned_grass_02","scanned_rock"]:
@@ -110,12 +129,23 @@ func river_x(z:float)->float:
 func height_field(x:float,z:float)->float:
 	var d=absf(x-river_x(z))
 	var rolling=10.0+noise.get_noise_2d(x,z)*20.0+7.0*sin(x*.004)*cos(z*.004)
+	if not dem.is_empty():
+		var ux=clampf((x+768)/4,0,384)
+		var uz=clampf((z+768)/4,0,384)
+		var ix=mini(floori(ux),383)
+		var iz=mini(floori(uz),383)
+		var h0=lerpf(dem[iz*385+ix],dem[iz*385+ix+1],ux-ix)
+		var h1=lerpf(dem[(iz+1)*385+ix],dem[(iz+1)*385+ix+1],ux-ix)
+		rolling=4.0+(lerpf(h0,h1,uz-iz)-dem_min)*.78
 	var hills=pow(smoothstep(90,680,d),1.3)*(28+25*maxf(0,noise.get_noise_2d(x+200,z-500)))
 	var bed=-1.4+1.0*exp(-pow(z/27.0,2.0))
-	return lerpf(bed,maxf(2.4,rolling+hills),smoothstep(6.8,36,d))
+	return lerpf(bed,maxf(2.4,rolling+(hills if dem.is_empty() else 0.0)),smoothstep(6.8,65 if not dem.is_empty() else 36,d))
 # Exact interpolation of the rendered terrain triangles (4 m grid).
 # The horse and props sample this rather than the continuous noise function.
 func ground(x:float,z:float)->float:
+	if is_instance_valid(native_terrain):
+		var sample:float=native_terrain.data.get_height(Vector3(x,0,z))
+		if is_finite(sample):return sample
 	var a=floorf(x/4.0)*4.0
 	var b=floorf(z/4.0)*4.0
 	var u=(x-a)/4.0
@@ -215,6 +245,12 @@ func build_landmarks()->void:
 				add_child(n)
 				Scale.fit(n,Vector3(x,ground(x,z),z),Vector3(6.1,0,0),i*.6,0)
 				fixed_blockers.append({"p":Vector2(x,z),"r":2.8})
+				var oc=OccluderInstance3D.new()
+				var box=BoxOccluder3D.new()
+				box.size=Vector3(2.5,1.35,2.5)
+				oc.occluder=box
+				oc.position=Vector3(x,ground(x,z)+.75,z)
+				add_child(oc)
 	if rock:
 		for p in [PLACES[2].pos,PLACES[4].pos]:
 			for i in range(5):
@@ -296,6 +332,8 @@ func make_decor(c:Vector2i)->void:
 			var wx=p.x+n.position.x
 			var wz=p.z+n.position.z
 			if absf(wx-river_x(wz))<15 or absf(wz-28*sin(wx*.007))<4:continue
+			# Keep the initial ride-out corridor unobstructed for the first 100 m.
+			if rock and absf(wx+125)<5 and wz>=-45 and wz<=65:continue
 			if not rock and (noise.get_noise_2d(wx*2,wz*2)<-.20 or surface_normal(wx,wz).y<.86):continue
 			p.y=ground(wx,wz)
 			var bounds:AABB=a.bounds
@@ -314,6 +352,8 @@ func make_decor(c:Vector2i)->void:
 		inst.multimesh=mm
 		inst.material_override=a.mat if rock else game.wind_grass(a.mat,a.bounds)
 		inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if not rock else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		inst.visibility_range_end=170 if rock else 125
+		inst.visibility_range_end_margin=15
 		n.add_child(inst)
 	# Forest clusters in two valleys, fitted real trees with scale preserved.
 	var forest=Vector2(n.position.x,n.position.z).distance_to(Vector2(-430,340))<220
@@ -322,6 +362,7 @@ func make_decor(c:Vector2i)->void:
 		var wx=p.x+n.position.x
 		var wz=p.z+n.position.z
 		if absf(wx-river_x(wz))<23 or absf(wz-28*sin(wx*.007))<9:continue
+		if absf(wx+125)<5 and wz>=-45 and wz<=65:continue
 		p.y=ground(wx,wz)
 		var tree=game.PINE_MODEL.instantiate()
 		n.add_child(tree)
@@ -338,11 +379,22 @@ func nearest_place()->Dictionary:
 func step(dt:float,throttle:float,turn:float,boost:bool=false)->void:
 	if not started or photo_mode:return
 	notice_timer=maxf(0,notice_timer-dt)
+	weather_clock+=dt
+	wetness=move_toward(wetness,1.0 if weather_mode==2 else 0.0,dt*(.035 if weather_mode==2 else .012))
+	terrain_material.set_shader_parameter("rain_wetness",wetness)
+	if absf(wetness-last_native_wetness)>.04 or (wetness==0.0 and last_native_wetness!=0.0):
+		NativeTerrain.wet(native_terrain,wetness)
+		last_native_wetness=wetness
+	var solar=sin(weather_clock*.0015)
+	game.sun_light.rotation_degrees=Vector3((-16 if evening else -43)+solar*9,-45+weather_clock*.045,0)
+	if weather_clock>=next_cloud_update:
+		game.sky_material.set_shader_parameter("cloud_offset",Vector2(weather_clock*.45,weather_clock*.19))
+		next_cloud_update=weather_clock+.5
 	update_herd(dt)
 	var old=mount.position
 	var wet=ground(old.x,old.z)<.24
 	var target=0.0 if throttle<0 else (4.0 if throttle==0 else (15.0 if boost and stamina>0 else [1.8,4.8,10.8][gait_mode]))
-	var rain_wet=weather_mode==2
+	var rain_wet=weather_mode==2 or wetness>.25
 	terrain_label="ГОЛЫН ГАРЦ" if wet else ("НОЙТОН ХӨРС" if rain_wet else "ХЭЭРИЙН ХӨРС")
 	if wet:target=minf(target,5.6)
 	elif rain_wet:target=minf(target,12.6)
@@ -441,7 +493,7 @@ func apply_sun()->void:
 	game.sky_env.ambient_light_color=Color("#dcc5aa") if evening else Color("#d1e6f1")
 	game.sky_env.ambient_light_energy=.40
 	game.sky_env.fog_density=.006 if weather_mode==2 else (.003 if weather_mode==1 else .0018)
-	if terrain_material:terrain_material.set_shader_parameter("rain_wetness",1.0 if weather_mode==2 else 0.0)
+	if terrain_material:terrain_material.set_shader_parameter("rain_wetness",wetness)
 	game.sky_material.set_shader_parameter("weather_tint",game.sun_light.light_color)
 	game.sky_material.set_shader_parameter("overcast",.85 if weather_mode==2 else (.45 if weather_mode==1 else 0.0))
 	game.sky_material.set_shader_parameter("golden",.85 if evening else 0.0)
@@ -453,6 +505,9 @@ func apply_sun()->void:
 	if is_instance_valid(rain):rain.emitting=weather_mode==2
 	game.sound.weather(3 if weather_mode==2 else 0)
 func _exit_tree()->void:
+	if is_instance_valid(game):
+		game.get_viewport().use_occlusion_culling=previous_occlusion
+		game.sky_material.set_shader_parameter("cloud_offset",Vector2.ZERO)
 	if is_instance_valid(hud):hud.queue_free()
 
 
