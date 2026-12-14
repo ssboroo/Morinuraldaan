@@ -14,9 +14,9 @@ var fov_snapshot:float
 var horse_snapshots:Array=[]
 var home_visible:bool
 var panel_visible:bool
-const GOLD=Color("#e4bd77")
-const INK=Color("#081916")
-const WHITE=Color("#f6f0e4")
+const GOLD=Color("#F5A623")
+const INK=Color("#0D1117")
+const WHITE=Color("#F7F8FA")
 const CHAPTERS=["I  ·  УНАГАН НУТАГ","II  ·  АЙМГИЙН СОРИЛ","III  ·  АЛТАЙН ДАВАА","IV  ·  ХАНГАЙН СОРИЛ","V  ·  ТӨРИЙН НААДАМ"]
 const STORY=["Нутгийн уяачийн хүлэг анхны наадмын гараанд зогслоо. Эхний гурван байрт орж дараагийн замыг нээ.","Хээр талын тоостой замд хурд, тэсвэр хоёрын аль аль нь хэрэгтэй.","Алтайн цаст даваа, хүнд саадыг давж нутгийнхаа нэрийг дуурсга.","Хангайн бороо, голын ус, бартаат замд хүлгийнхээ хүчийг сорь.","Төрийн их наадам. Таван замын сорилыг давсан хүлэг алтан жолооны төлөө уралдана."]
 var game:Node
@@ -58,8 +58,8 @@ func setup(g:Node)->void:
 	curtain.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	block(curtain,Rect2(0,0,1280,62),Color("#08100e"))
-	block(curtain,Rect2(0,550,1280,170),Color(0.025,0.055,0.045,0.94))
+	block(curtain,Rect2(0,0,1280,62),Color("#0D1117"))
+	block(curtain,Rect2(0,550,1280,170),Color(.051,.067,.09,.94))
 	curtain_title=caption(curtain,"ХҮЛЭГ",Rect2(64,558,1100,50),36,GOLD)
 	curtain_text=caption(curtain,"",Rect2(64,608,1100,45),22,WHITE)
 	curtain_progress=ProgressBar.new()
@@ -123,15 +123,15 @@ func button(parent:Control,value:String,r:Rect2,action:Callable)->Button:
 	n.position=r.position
 	n.size=r.size
 	n.add_theme_font_size_override("font_size",14)
-	n.add_theme_stylebox_override("normal",boxstyle(Color(0.035,0.09,0.07,0.96),Color("#8d7043")))
-	n.add_theme_stylebox_override("hover",boxstyle(Color("#634d30"),GOLD))
-	n.add_theme_stylebox_override("pressed",boxstyle(Color("#876337"),GOLD))
+	n.add_theme_stylebox_override("normal",boxstyle(Color(.051,.067,.09,.96),Color("#A66B24")))
+	n.add_theme_stylebox_override("hover",boxstyle(Color("#50381B"),GOLD))
+	n.add_theme_stylebox_override("pressed",boxstyle(Color("#795019"),GOLD))
 	n.pressed.connect(action)
 	parent.add_child(n)
 	return n
 func card(parent:Control,name:String,title:String,sub:String,r:Rect2,action:Callable,locked:bool=false)->void:
 	picture(parent,name,r)
-	block(parent,Rect2(r.position+Vector2(0,r.size.y-42),Vector2(r.size.x,42)),Color(0.025,0.055,0.045,0.94))
+	block(parent,Rect2(r.position+Vector2(0,r.size.y-42),Vector2(r.size.x,42)),Color(.051,.067,.09,.94))
 	var b=button(parent,title,Rect2(r.position+Vector2(0,r.size.y-42),Vector2(r.size.x,42)),action)
 	b.disabled=locked
 	b.tooltip_text=sub
@@ -151,6 +151,7 @@ func _process(delta:float)->void:
 		if intro_time>=18.0:skip_intro()
 		return
 	var section:String=game.menu_section if game.state in ["menu","result"] else "none"
+	if is_instance_valid(game.finish_board) and game.finish_board.visible:section="none"
 	var key="%s:%d:%d:%d:%d:%s"%[section,game.track,game.horse_variant,game.unlock,game.profile.tokens,str(game.profile.stable.horse(game.horse_variant).equipped)]
 	if saved_variant!=game.horse_variant:
 		saved_variant=game.horse_variant
@@ -167,12 +168,12 @@ func _process(delta:float)->void:
 		build_showroom()
 		return
 	# No generated photographs: the actual 3D track remains visible in the background.
-	block(gallery,Rect2(568,42,688,140),Color(0.018,0.055,0.043,0.91))
+	block(gallery,Rect2(568,42,688,140),Color(.051,.067,.09,.91))
 	block(gallery,Rect2(568,42,688,2),GOLD)
 	if section=="result":
 		caption(gallery,"БАРИА   /   ХҮЛГИЙН АМЖИЛТ",Rect2(590,58,630,36),25,GOLD)
 		caption(gallery,"ХҮЛЭГ: "+game.HORSE_NAMES[game.horse_variant]+"   ·   %.1f сек   ·   %.1f км/ц"%[game.clock,game.peak_speed*3.6],Rect2(590,110,646,60),20)
-		block(gallery,Rect2(568,435,688,242),Color(0.018,0.055,0.043,0.94))
+		block(gallery,Rect2(568,435,688,242),Color(.051,.067,.09,.94))
 		caption(gallery,"АМЖИЛТЫН САН  /  %d/6"%game.profile.achievement_count(),Rect2(590,448,646,35),22,GOLD)
 		var achievements:Array=game.profile.achievements()
 		for i in range(achievements.size()):
@@ -181,7 +182,7 @@ func _process(delta:float)->void:
 		return
 	caption(gallery,CHAPTERS[game.track]+"  ·  %.1f КМ"%(game.LENGTHS[game.track]/1000),Rect2(590,58,646,35),24,GOLD)
 	caption(gallery,STORY[game.track],Rect2(590,104,646,65),19)
-	block(gallery,Rect2(568,506,688,171),Color(0.018,0.055,0.043,0.96))
+	block(gallery,Rect2(568,506,688,171),Color(.051,.067,.09,.96))
 	caption(gallery,"ТҮҮХЭН АЯЛАЛ   /   ЗАМ СОНГОХ",Rect2(590,519,646,30),20,GOLD)
 	for i in range(5):
 		var locked=section=="career" and i>game.unlock
@@ -198,7 +199,7 @@ func build_showroom()->void:
 	var body_y:float=135
 	var body_h:float=390 if full_showroom else 365
 	var controls_y:float=535 if full_showroom else 510
-	block(gallery,Rect2(x-22,30,w+44,660),Color("#0c1c17"))
+	block(gallery,Rect2(x-22,30,w+44,660),Color("#0D1117"))
 	block(gallery,Rect2(x-22,30,w+44,2),GOLD)
 	caption(gallery,"ХҮЛЭГ   /   МОРИН САН",Rect2(x,45,w-185,35),24,GOLD)
 	button(gallery,"БУЦАХ" if full_showroom else "БҮТЭН ДЭЛГЭЦ",Rect2(x+w-160,43,160,35),toggle_full_showroom)

@@ -1,7 +1,16 @@
 extends Node3D
 const Horse = preload("res://horse.gd")
 const Scale=preload("res://model_scale.gd")
-const DerbyHUD=preload("res://derby_hud.gd")
+const DerbyHUD=preload("res://race_hud_v23.tscn")
+const Heritage=preload("res://heritage_theme.gd")
+const HoverButton=preload("res://hover_button.gd")
+const FinishBoard=preload("res://finish_leaderboard_v23.tscn")
+const MainMenu=preload("res://main_menu_v23.tscn")
+const HOME_ORDER=[1,3,0,6,2,4,5]
+var finish_board:Control
+var submenu_glass:ColorRect
+var home_slots:Array[Control]=[]
+
 const CinematicCamera=preload("res://cinematic_camera.gd")
 var gameplay_camera:Node3D
 var race_boost=false
@@ -123,9 +132,9 @@ var menu_back:Button
 var menu_section:="home"
 var settings_box:VBoxContainer
 var menu_font:Font
-var menu_gold:=Color("#d4b16a")
+var menu_gold:=Color("#F5A623")
 var home_buttons:Array[Button]=[]
-var home_index:=0
+var home_index:=1
 var section_controls:Array[Control]=[]
 var menu_emblem:TextureRect
 var menu_title: Label
@@ -276,6 +285,32 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		presentation.play_intro()
+	if "--v23-test" in OS.get_cmdline_user_args():
+		assert(home_buttons.size()==7 and home_slots.size()==7)
+		assert(is_instance_valid(game_hud.speed_ring) and game_hud.speed_ring.fill_mode==TextureProgressBar.FILL_CLOCKWISE)
+		assert(is_instance_valid(game_hud.stamina_ring) and game_hud.glass_panels.size()==5)
+		assert(home_buttons[0].has_meta("heritage_hover"))
+		start()
+		countdown=0
+		game_hud.start_count=0
+		game_hud.update_hud(12,18,2,.6,45.23)
+		assert(game_hud.energy==18 and game_hud.rank==2 and absf(game_hud.progress-.6)<.001)
+		game_hud.layout_hud()
+		assert(game_hud.stamina_ring.tint_progress.r>.8)
+		distance=LENGTHS[track]-.01
+		speed=12
+		race_step(.016)
+		assert(state=="result" and finish_board.visible)
+		assert(finish_board.rows.get_child_count()==rivals.size()+1)
+		var data=result_rows()
+		var mine_count=0
+		for row in data:
+			if row.me:mine_count+=1
+		assert(mine_count==1 and not panel.visible)
+		show_home()
+		assert(not finish_board.visible and home.visible and Engine.time_scale==1.0)
+		print("V23: heritage theme, blurred panels, radial gauges, stagger menu, real result rows and state restoration OK")
+		get_tree().quit()
 	if "--v22-test" in OS.get_cmdline_user_args():
 		assert(sky_env.tonemap_mode==Environment.TONE_MAPPER_ACES)
 		assert(absf(sky_env.volumetric_fog_density-.0018)<.0001)
@@ -1157,6 +1192,13 @@ func build_ui()->void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	screen.add_child(root)
+	root.theme=Heritage.create()
+	var backbuffer=BackBufferCopy.new()
+	backbuffer.copy_mode=BackBufferCopy.COPY_MODE_VIEWPORT
+	root.add_child(backbuffer)
+	submenu_glass=Heritage.glass(.79)
+	root.add_child(submenu_glass)
+	submenu_glass.hide()
 	hud=Label.new()
 	hud.position=Vector2(28,20)
 	hud.add_theme_font_size_override("font_size",23)
@@ -1165,7 +1207,7 @@ func build_ui()->void:
 	hud.add_theme_constant_override("shadow_offset_y",2)
 	root.add_child(hud)
 	hud.hide()
-	game_hud=DerbyHUD.new()
+	game_hud=DerbyHUD.instantiate()
 	game_hud.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	root.add_child(game_hud)
 	replay_label=Label.new()
@@ -1229,9 +1271,9 @@ func build_ui()->void:
 	panel=PanelContainer.new()
 	panel.custom_minimum_size=Vector2(510,0)
 	var style:=StyleBoxFlat.new()
-	style.bg_color=Color(0.035,0.030,0.025,0.79)
-	style.border_color=Color("#6e5732")
-	style.set_border_width_all(0)
+	style.bg_color=Color(.051,.067,.09,.20)
+	style.border_color=Color("#F5A623")
+	style.set_border_width_all(1)
 	style.set_corner_radius_all(0)
 	style.content_margin_left=40
 	style.content_margin_right=40
@@ -1433,32 +1475,24 @@ ESC  Түр зогсоох   /   V  Камер"
 	# Restrained typography and consistent button states across submenus.
 	menu_font=SystemFont.new()
 	menu_font.font_names=PackedStringArray(["Segoe UI","DejaVu Sans"])
-	var th:=Theme.new()
-	th.default_font=menu_font
-	th.default_font_size=19
-	for kind in ["Button","OptionButton","LineEdit"]:
-		for key in ["normal","hover","pressed","focus","disabled"]:
-			var sb:=StyleBoxFlat.new()
-			sb.bg_color=Color(0.07,0.06,0.045,0.85) if key=="normal" else Color(0.19,0.14,0.07,0.9)
-			sb.border_color=menu_gold if key in ["hover","focus","pressed"] else Color("#60503a")
-			sb.set_border_width_all(1)
-			sb.content_margin_top=8
-			sb.content_margin_bottom=8
-			sb.content_margin_left=14
-			sb.content_margin_right=14
-			th.set_stylebox(key,kind,sb)
-		th.set_color("font_color",kind,Color("#f5f1e8"))
-		th.set_color("font_hover_color",kind,menu_gold)
-	panel.theme=th
+	panel.theme=Heritage.create()
 	build_gold_home(root)
 	presentation=Presentation.new()
 	root.add_child(presentation)
 	presentation.setup(self)
+	finish_board=FinishBoard.instantiate()
+	root.add_child(finish_board)
+	finish_board.retry.connect(func():finish_board.dismiss();request_start())
+	finish_board.back.connect(show_home)
+	finish_board.replay.connect(begin_replay)
+	for b in root.find_children("*","Button",true,false):attach_hover(b)
+	get_tree().node_added.connect(func(n:Node):
+		if n is Button:call_deferred("maybe_attach_hover",n))
 	home_bg.hide()
 	show_home()
 
 func build_gold_home(root:Control)->void:
-	home=Control.new()
+	home=MainMenu.instantiate()
 	root.add_child(home)
 	home.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	home_bg=TextureRect.new()
@@ -1473,19 +1507,10 @@ func build_gold_home(root:Control)->void:
 		home_bg.texture=load("res://gold_menu.jpg")
 	home.add_child(home_bg)
 	home_bg.hide()
-	var fade:=TextureRect.new()
-	var g:=Gradient.new()
-	g.colors=PackedColorArray([Color(0.012,0.045,0.025,0.97),Color(0.015,0.06,0.035,0.75),Color(0,0,0,0)])
-	g.offsets=PackedFloat32Array([0,0.26,0.6])
-	var gt:=GradientTexture2D.new()
-	gt.gradient=g
-	gt.fill_from=Vector2(0,0.5)
-	gt.fill_to=Vector2(1,0.5)
-	fade.texture=gt
-	fade.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	fade.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	home.add_child(fade)
+	var glass=Heritage.glass(.80)
+	glass.position=Vector2(24,20)
+	glass.size=Vector2(470,680)
+	home.add_child(glass)
 	var brand:=TextureRect.new()
 	var img:=Image.new()
 	if img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://brand.png"))==OK:
@@ -1503,7 +1528,7 @@ func build_gold_home(root:Control)->void:
 	menu.size=Vector2(410,335)
 	menu.add_theme_constant_override("separation",5)
 	home.add_child(menu)
-	var words:=["ТҮҮХЭН АЯЛАЛ","ШУУД УРАЛДААН","ОНЛАЙН","МОРИН САН & ДЭЛГҮҮР","ТОХИРГОО","ГАРАХ","ТАЛ НУТАГ  /  АЯЛАХ"]
+	var words:=["ТҮҮХЭН АЯЛАЛ","УРАЛДААН ЭХЛҮҮЛЭХ","ОНЛАЙН УРАЛДААН","МОРЬ СОНГОХ  /  ДЭЛГҮҮР","ТОХИРГОО","ГАРАХ","ТАЛ НУТАГ  /  АЯЛАХ"]
 	for i in range(words.size()):
 		var b:=Button.new()
 		b.text=words[i]
@@ -1514,18 +1539,17 @@ func build_gold_home(root:Control)->void:
 		b.add_theme_color_override("font_color",Color("#f5f1e8"))
 		b.add_theme_color_override("font_hover_color",menu_gold)
 		b.add_theme_color_override("font_focus_color",menu_gold)
-		for key in ["normal","hover","pressed","focus"]:
-			var sb:=StyleBoxFlat.new()
-			sb.bg_color=Color(0,0,0,0) if key=="normal" else Color(0.12,0.09,0.04,0.42)
-			sb.border_color=menu_gold
-			sb.border_width_left=0 if key=="normal" else 4
-			sb.border_width_bottom=1 if key in ["hover","focus"] else 0
-			sb.content_margin_left=22
-			b.add_theme_stylebox_override(key,sb)
 		b.pressed.connect(open_gold_section.bind(i))
 		b.focus_entered.connect(func():home_index=i)
-		menu.add_child(b)
+		var slot=Control.new()
+		slot.custom_minimum_size=Vector2(410,44)
+		menu.add_child(slot)
+		slot.add_child(b)
+		b.position=Vector2.ZERO
+		b.size=Vector2(410,44)
+		home_slots.append(slot)
 		home_buttons.append(b)
+	for i in range(HOME_ORDER.size()):menu.move_child(home_slots[HOME_ORDER[i]],i)
 	var footer:=Label.new()
 	footer.text="ENTER   Сонгох     ·     ↑ ↓   Шилжих     ·     ESC   Буцах"
 	footer.position=Vector2(55,680)
@@ -1533,7 +1557,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="CINEMATIC GRAPHICS  /  V22"
+	edition.text="ӨВ СОЁЛ  /  V23"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1546,6 +1570,7 @@ func build_gold_home(root:Control)->void:
 	home.add_child(cinematic)
 
 func show_home()->void:
+	if is_instance_valid(finish_board):finish_board.dismiss()
 	if is_instance_valid(gameplay_camera):gameplay_camera.deactivate(camera)
 	if is_instance_valid(exploration):end_exploration()
 	if is_instance_valid(replay_label):replay_label.hide()
@@ -1563,6 +1588,7 @@ func show_home()->void:
 	difficulty_hint.text=""
 	pause_button.hide()
 	home_buttons[home_index].grab_focus()
+	animate_home_buttons()
 
 func open_gold_section(i:int)->void:
 	if i==6:
@@ -1699,6 +1725,7 @@ func request_start()->void:
 		net_status.text="Өөр тоглогч холбогдохыг хүлээж байна."
 
 func start()->void:
+	if is_instance_valid(finish_board):finish_board.dismiss()
 	gameplay_camera.deactivate(camera)
 	race_boost=false
 	race_turn=0
@@ -1855,6 +1882,10 @@ func _physics_process(delta:float)->void:
 		race_step(delta)
 
 func _process(delta:float)->void:
+	if is_instance_valid(submenu_glass) and is_instance_valid(panel):
+		submenu_glass.visible=panel.visible
+		submenu_glass.global_position=panel.global_position
+		submenu_glass.size=panel.size
 	if state=="explore" and is_instance_valid(exploration):
 		exploration.camera_update(delta)
 		if not exploration.pending.is_empty():
@@ -1879,6 +1910,8 @@ func _process(delta:float)->void:
 			else:
 				_submit_snapshot.rpc_id(1,race_id,distance,lateral,air,speed,state=="result",horse_variant,rider_variant)
 		update_remote(delta)
+	if state=="result" and is_instance_valid(finish_board) and finish_board.slowed and is_instance_valid(player):
+		player.animate(delta,speed,false,0)
 	if state=="menu" and is_instance_valid(player):
 		menu_motion+=delta
 		player.animate(delta,0,false,0)
@@ -2095,6 +2128,7 @@ func race_step(delta:float)->void:
 	var rank:=1
 	for h in rivals:
 		rival_step(h,delta)
+		if float(h.get_meta("d"))>=LENGTHS[track] and not h.has_meta("finish_clock"):h.set_meta("finish_clock",clock)
 		if float(h.get_meta("d"))>distance:
 			rank+=1
 	if online:
@@ -2115,6 +2149,7 @@ func race_step(delta:float)->void:
 	rank_flash=maxf(0,rank_flash-delta)
 	game_hud.set_boost(boost)
 	game_hud.gait=player.last_gait
+	game_hud.update_hud(speed,energy,rank,distance/LENGTHS[track],clock)
 	game_hud.rank=rank
 	game_hud.rank_flash=rank_flash
 	game_hud.weather_name=WEATHER_NAMES[track]
@@ -2186,6 +2221,7 @@ func race_step(delta:float)->void:
 		if online and not multiplayer.is_server():
 			play_button.disabled=true
 			net_status.text="Host дахин эхлүүлэхийг хүлээж байна."
+		show_finish_board(rank,true)
 
 
 func host_online()->void:
@@ -2331,7 +2367,7 @@ func _receive_snapshot(id:int,round_id:int,d:float,x:float,j:float,v:float,finis
 		h.build(HORSE_COATS[clampi(variant,0,4)],RIDER_COLORS[clampi(character,0,3)],id%99,clampi(variant,0,4))
 		h.position=Vector3(curve(d)+x,height(d)+j+0.12,-d)
 		remote_horses[id]=h
-	remote_snapshots[id]={"d":d,"x":x,"j":j,"v":v,"finished":finished}
+	remote_snapshots[id]={"d":d,"x":x,"j":j,"v":v,"finished":finished,"variant":variant}
 
 func update_remote(delta:float)->void:
 	for id in remote_horses:
@@ -2772,6 +2808,7 @@ func record_replay(dt:float)->void:
 	if replay_frames.size()>160:replay_frames.pop_front()
 
 func begin_replay()->void:
+	if is_instance_valid(finish_board):finish_board.dismiss()
 	if online or state!="result" or replay_frames.size()<2:return
 	state="replay"
 	replay_elapsed=0
@@ -2807,6 +2844,8 @@ func end_replay()->void:
 		var horses:Array=[player]+rivals
 		for i in range(horses.size()):horses[i].transform=poses[i]
 	panel.show()
+	show_finish_board(last_rank,false)
+	show_finish_board(last_rank,false)
 
 func save_graphics()->void:
 	var cfg:=ConfigFile.new()
@@ -2895,3 +2934,34 @@ func request_exploration()->void:
 	start_exploration()
 	await presentation.loaded()
 	loading_race=false
+
+
+func maybe_attach_hover(n:Node)->void:
+	if is_instance_valid(n) and is_instance_valid(screen) and screen.is_ancestor_of(n):attach_hover(n)
+func attach_hover(b:Button)->void:
+	if b.has_meta("heritage_hover"):return
+	b.set_meta("heritage_hover",true)
+	var anim=HoverButton.new()
+	b.add_child(anim)
+	anim.bind(b)
+func animate_home_buttons()->void:
+	home.stagger(home_buttons,HOME_ORDER)
+func format_finish_time(t:float)->String:
+	return "%02d:%02d.%02d"%[int(t)/60,int(t)%60,int(fmod(t,1.0)*100)]
+func result_rows()->Array:
+	var mine=profile.stable.horse(horse_variant)
+	var name=mine.name if not str(mine.name).is_empty() else HORSE_NAMES[horse_variant]
+	var data:Array=[{"d":distance,"name":name+"  ·  ТА","time":format_finish_time(clock),"reward":"+"+str(profile.last_reward)+" ШАГАЙ" if not online else "—","me":true}]
+	for i in range(rivals.size()):
+		var h=rivals[i]
+		data.append({"d":float(h.get_meta("d")),"name":HORSE_NAMES[i%5]+"  ·  №%02d"%(i+1),"time":format_finish_time(float(h.get_meta("finish_clock"))) if h.has_meta("finish_clock") else "ДУУСААГҮЙ","reward":"—","me":false})
+	for id in remote_snapshots:
+		var p=remote_snapshots[id]
+		data.append({"d":float(p.d),"name":HORSE_NAMES[clampi(int(p.get("variant",0)),0,4)]+"  ·  №%d"%id,"time":"ДУУССАН" if p.finished else "ДУУСААГҮЙ","reward":"—","me":false})
+	data.sort_custom(func(a:Dictionary,b:Dictionary):return a.d>b.d)
+	for i in range(data.size()):data[i]["rank"]=i+1
+	return data
+func show_finish_board(rank:int,slow:bool)->void:
+	if not is_instance_valid(finish_board):return
+	panel.hide()
+	finish_board.present(result_rows(),"БАРИА  /  %d-Р БАЙР"%rank,"%s  ·  %s  ·  %d ШАГАЙ  ·  %d ҮСРЭЛТ"%[NAMES[track],format_finish_time(clock),score,jumps_cleared],play_button.text,not play_button.disabled,replay_button.visible,slow and not online)
