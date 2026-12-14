@@ -412,6 +412,7 @@ func camera_update(dt:float,instant:bool=false)->void:
 		rain.position=game.camera.position+Vector3(0,5,-4)
 		rain.emitting=weather_mode==2
 	if photo_mode:
+		game.sound.update(dt,0,0,0,false,true,100,mount.global_position)
 		var target=mount.position+Vector3.UP*1.12
 		var offset=Vector3(sin(photo_yaw)*cos(photo_pitch),sin(photo_pitch),cos(photo_yaw)*cos(photo_pitch))*photo_distance
 		var p=target+offset

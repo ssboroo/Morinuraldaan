@@ -502,7 +502,7 @@ func _ready() -> void:
 		print("STABLE TEST: 5 horses, training, wallet, gear ownership, XP, save and UI OK")
 		get_tree().quit()
 	if "--v12-test" in OS.get_cmdline_user_args():
-		assert(sound.sounds.size()==12)
+		assert(sound.sounds.size()==14 and sound.sounds.has("heartbeat") and sound.sounds.has("breathing"))
 		var test_profile=CareerProfile.new()
 		assert(test_profile.finish(0,1,65.2,8))
 		assert(test_profile.wins==1 and test_profile.tokens==38)
@@ -1867,6 +1867,7 @@ func _process(delta:float)->void:
 		return
 	if game_hud:
 		game_hud.visible=state in ["race","paused"]
+		if state!="race":game_hud.set_boost(false)
 		game_hud.queue_redraw()
 	
 	if online and connected and online_started and state in ["race","result"]:
