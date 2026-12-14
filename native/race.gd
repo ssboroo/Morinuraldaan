@@ -2,6 +2,11 @@ extends Node3D
 const Horse = preload("res://horse.gd")
 const Scale=preload("res://model_scale.gd")
 const DerbyHUD=preload("res://derby_hud.gd")
+const CinematicCamera=preload("res://cinematic_camera.gd")
+var gameplay_camera:Node3D
+var race_boost=false
+var race_turn:float=0.0
+var camera_colliders:int=0
 const Presentation=preload("res://presentation.gd")
 const OpenSteppe=preload("res://open_steppe.gd")
 var exploration:Node3D
@@ -220,6 +225,9 @@ func _ready() -> void:
 	camera.current=true
 	camera_dof=CameraAttributesPractical.new()
 	camera.attributes=camera_dof
+	gameplay_camera=CinematicCamera.new()
+	add_child(gameplay_camera)
+	gameplay_camera.setup()
 	var sun:=DirectionalLight3D.new()
 	sun_light=sun
 	add_child(sun)
@@ -268,6 +276,32 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		presentation.play_intro()
+	if "--v22-test" in OS.get_cmdline_user_args():
+		assert(sky_env.tonemap_mode==Environment.TONE_MAPPER_ACES)
+		assert(absf(sky_env.volumetric_fog_density-.0018)<.0001)
+		assert(camera_colliders>0)
+		assert(is_instance_valid(sound.hoof3d) and sound.sounds.has("heartbeat") and sound.sounds.has("breathing"))
+		start()
+		countdown=0
+		speed=15
+		race_boost=true
+		race_turn=.7
+		place_camera(.1)
+		assert(gameplay_camera.active and gameplay_camera.view.current)
+		for i in range(80):gameplay_camera.update(.016,15,.7,true,0,0)
+		assert(gameplay_camera.view.fov>90 and gameplay_camera.roll<0)
+		gameplay_camera.yaw_offset=1
+		gameplay_camera.idle=2.1
+		gameplay_camera.update(.25,15,0,false,0,0)
+		assert(absf(gameplay_camera.yaw_offset)<1)
+		game_hud.set_boost(true)
+		assert(game_hud.boost_state and is_instance_valid(game_hud.speed_lines))
+		sound.update(.5,10,0,0,true,false,0,player.global_position)
+		assert(sound.heart3d.volume_db>-60 and sound.breath3d.volume_db>-60)
+		show_home()
+		assert(not gameplay_camera.active and camera.current)
+		print("V22: ACES preset, camera colliders, SpringArm FOV/roll/recenter, HUD boost and positional fatigue audio OK")
+		get_tree().quit()
 	if "--v21-test" in OS.get_cmdline_user_args():
 		start_exploration()
 		var w=exploration
@@ -596,6 +630,7 @@ func build_course() -> void:
 	remote_horses.clear()
 	remote_snapshots.clear()
 	obstacles.clear()
+	camera_colliders=0
 	rng.seed=4829+track*719+(race_attempt*227 if not online else race_id*227)
 	river_centers.clear()
 	for rd in range(65,int(LENGTHS[track])-60,32-track*3):
@@ -684,8 +719,12 @@ func build_course() -> void:
 		road_surface.set_shader_parameter("detail_texture",detail_road)
 		road_surface.set_shader_parameter("detail_normal",external_texture("dirt_normal.jpg" if track in [1,2] else "path_normal.jpg"))
 		road_surface.set_shader_parameter("detail_mix",0.48)
-	for m in terrain_meshes:mesh_node(course,m,Vector3.ZERO,terrain_mat)
-	for m in road_meshes:mesh_node(course,m,Vector3.ZERO,road_surface)
+	for m in terrain_meshes:
+		var n=mesh_node(course,m,Vector3.ZERO,terrain_mat)
+		add_camera_collider(n)
+	for m in road_meshes:
+		var n=mesh_node(course,m,Vector3.ZERO,road_surface)
+		add_camera_collider(n)
 	# Roadside pennants and scenic objects.
 	for d in range(-5,int(LENGTHS[track])+140,18):
 		var z:=float(d)
@@ -753,6 +792,20 @@ func build_course() -> void:
 			set_model_range(coin,65.0)
 			coin.rotation.x=0.0
 			obstacles.append({"d":td,"x":tx,"kind":"coin","node":coin,"used":false,"width":0.78})
+	for o in obstacles:
+		if o.kind not in ["rock","moving","log"]:continue
+		var body=StaticBody3D.new()
+		body.collision_layer=16
+		body.collision_mask=0
+		course.add_child(body)
+		var shape=CollisionShape3D.new()
+		var bounds=BoxShape3D.new()
+		bounds.size=Vector3(float(o.width)*2,.85 if o.kind=="log" else 1.5,1.0 if o.kind=="log" else 1.6)
+		shape.shape=bounds
+		body.add_child(shape)
+		body.position=Vector3(curve(o.d)+o.x,height(o.d)+bounds.size.y*.5,-o.d)
+		o["camera_body"]=body
+		camera_colliders+=1
 	build_gate(12.0,felt,roof,bark,false)
 	add_race_line(12.0,false)
 	build_gate(LENGTHS[track],felt,roof,bark,true)
@@ -1480,7 +1533,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="REALISM EDITION  /  V21"
+	edition.text="CINEMATIC GRAPHICS  /  V22"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1493,6 +1546,7 @@ func build_gold_home(root:Control)->void:
 	home.add_child(cinematic)
 
 func show_home()->void:
+	if is_instance_valid(gameplay_camera):gameplay_camera.deactivate(camera)
 	if is_instance_valid(exploration):end_exploration()
 	if is_instance_valid(replay_label):replay_label.hide()
 	if is_instance_valid(replay_button):replay_button.hide()
@@ -1645,6 +1699,9 @@ func request_start()->void:
 		net_status.text="Өөр тоглогч холбогдохыг хүлээж байна."
 
 func start()->void:
+	gameplay_camera.deactivate(camera)
+	race_boost=false
+	race_turn=0
 	replay_frames.clear()
 	replay_timer=0
 	if is_instance_valid(replay_button):replay_button.hide()
@@ -1653,6 +1710,7 @@ func start()->void:
 	state="race"
 	home.hide()
 	countdown=6
+	game_hud.reset_display()
 	game_hud.start_count=countdown
 	game_hud.race_name=NAMES[track]
 	game_hud.portrait=null
@@ -1670,6 +1728,11 @@ func start()->void:
 
 func place_camera(delta:float,instant:bool=false)->void:
 	if not is_instance_valid(player):return
+	if state=="race" and countdown<=0:
+		if not gameplay_camera.active:gameplay_camera.activate(player,DisplayServer.get_name()=="headless")
+		gameplay_camera.update(delta,speed,race_turn,race_boost,camera_impact,camera_style)
+		return
+	gameplay_camera.deactivate(camera)
 	var distances:=[4.9,7.0,3.45]
 	var elevations:=[2.65,3.6,1.95]
 	var p:=player.position+Vector3(-strafe_velocity*0.055,elevations[camera_style]-air,distances[camera_style]+speed*0.055)
@@ -1711,6 +1774,7 @@ func position_horses(delta:float,turn:float)->void:
 		h.contact_shadow(float(h.get_meta("ai_air",0.0)))
 
 func _input(event:InputEvent)->void:
+	if is_instance_valid(gameplay_camera) and gameplay_camera.active:gameplay_camera.mouse(event)
 	if state=="explore" and is_instance_valid(exploration):
 		if loading_race:return
 		if exploration.photo_mode:exploration.photo_input(event)
@@ -1820,9 +1884,9 @@ func _process(delta:float)->void:
 	place_camera(delta)
 	camera_impact=move_toward(camera_impact,0.0,delta*5)
 	if is_instance_valid(weather_fx):
-		weather_fx.position=camera.position+Vector3(0,3,-8)
+		weather_fx.position=(gameplay_camera.view.global_position if gameplay_camera.active else camera.global_position)+Vector3(0,3,-8)
 		weather_fx.emitting=state=="race" and track in [2,3]
-	if is_instance_valid(sound):sound.update(delta,speed,air,track,state=="race" and countdown<=0)
+	if is_instance_valid(sound):sound.update(delta,speed,air,track,state=="race" and countdown<=0,false,energy if state=="race" else 100.0,player.global_position if is_instance_valid(player) else Vector3.ZERO)
 	for o in obstacles:
 		if o.kind in ["coin","boost"] and not o.used and absf(o.d-distance)<100:
 			o.node.rotate_y(delta*2)
@@ -1940,6 +2004,8 @@ func race_step(delta:float)->void:
 		if absf(axis)>0.16:turn=clampf(turn+axis,-1,1)
 		trigger=Input.get_joy_axis(joy[0],JOY_AXIS_TRIGGER_RIGHT)
 	var boost:bool=(Input.is_physical_key_pressed(KEY_SHIFT) or (joy.size()>0 and Input.is_joy_button_pressed(joy[0],JOY_BUTTON_RIGHT_SHOULDER))) and energy>1
+	race_boost=boost
+	race_turn=turn
 	var target:=MAX_SPEED if boost else (13.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or trigger>0.35 else 10.0)
 	if not online:
 		target+=float([0.0,0.35,-0.1,-0.15,-0.25][horse_variant])+float(profile.stable.horse(horse_variant).levels[0])*0.12
@@ -1989,6 +2055,7 @@ func race_step(delta:float)->void:
 		if o.kind=="moving":
 			o.x=sin(clock*1.9+o.d)*5.15
 			o.node.position.x=curve(o.d)+o.x
+			if o.has("camera_body"):o.camera_body.position.x=curve(o.d)+o.x
 			o.node.rotation.z=sin(clock*1.9+o.d)*0.85
 		if o.used or o.d<old-0.8 or o.d>distance+0.8 or absf(o.x-lateral)>float(o.get("width",0.95)):
 			continue
@@ -2045,6 +2112,8 @@ func race_step(delta:float)->void:
 		rank_flash=1.2
 		last_rank=rank
 	rank_flash=maxf(0,rank_flash-delta)
+	game_hud.set_boost(boost)
+	game_hud.gait=player.last_gait
 	game_hud.rank=rank
 	game_hud.rank_flash=rank_flash
 	game_hud.weather_name=WEATHER_NAMES[track]
@@ -2299,12 +2368,12 @@ func apply_weather()->void:
 	var colors:=[Color("#fff0cf"),Color("#ffd29b"),Color("#d9eaff"),Color("#b4c8d6"),Color("#ffc17e")]
 	var ambient:=[Color("#d1e6f1"),Color("#ebd5b5"),Color("#d4e3f2"),Color("#becbd4"),Color("#d9ad84")]
 	sun_light.light_color=colors[track]
-	sun_light.light_energy=[0.90,1.05,0.72,0.42,0.95][track]
-	sun_light.rotation_degrees=Vector3([-41,-51,-29,-46,-16][track],-36,0)
+	sun_light.light_energy=[1.15,1.15,0.72,0.42,1.0][track]
+	sun_light.rotation_degrees=Vector3([-32,-42,-29,-46,-16][track],-45,0)
 	sky_env.ambient_light_color=ambient[track]
 	sky_env.ambient_light_energy=[0.37,0.40,0.47,0.58,0.43][track]
-	sky_env.fog_density=[0.0015,0.0027,0.0045,0.006,0.0024][track]
-	sky_env.fog_light_color=ambient[track]
+	sky_env.fog_density=[0.0013,0.0020,0.0035,0.006,0.0020][track]
+	sky_env.fog_light_color=Color("#9eb6cf") if track==0 else ambient[track]
 	sky_material.set_shader_parameter("weather_tint",colors[track])
 	sky_material.set_shader_parameter("overcast",0.75 if track==3 else (0.34 if track==2 else 0.0))
 	sky_material.set_shader_parameter("golden",0.75 if track==4 else 0.0)
@@ -2577,19 +2646,73 @@ func external_texture(name:String)->Texture2D:
 func configure_graphics()->void:
 	var advanced:=RenderingServer.get_current_rendering_method()=="forward_plus"
 	var ultra:=advanced and quality_mode>0
+	sky_env.tonemap_mode=Environment.TONE_MAPPER_ACES
+	sky_env.tonemap_exposure=.95
+	sky_env.tonemap_white=6.5
+	sky_env.ambient_light_sky_contribution=.75
+	sky_env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
+	sky_env.fog_aerial_perspective=.55
+	sky_env.fog_sun_scatter=.12
+	sky_env.fog_sky_affect=.08
 	sun_light.shadow_enabled=quality_mode>0
-	sun_light.directional_shadow_max_distance=[70.0,135.0,200.0][quality_mode]
+	sun_light.directional_shadow_max_distance=[70.0,135.0,180.0][quality_mode]
+	sun_light.directional_shadow_split_1=.07
+	sun_light.directional_shadow_split_2=.20
+	sun_light.directional_shadow_split_3=.48
+	sun_light.directional_shadow_blend_splits=quality_mode>0
+	sun_light.directional_shadow_fade_start=.78
+	sun_light.shadow_bias=.08
+	sun_light.shadow_normal_bias=.70
+	sun_light.light_angular_distance=.7
+	sun_light.light_volumetric_fog_energy=1.0
+	if DisplayServer.get_name()!="headless":
+		RenderingServer.directional_shadow_atlas_set_size([2048,4096,8192 if advanced else 4096][quality_mode],quality_mode<2)
+		if advanced:RenderingServer.environment_set_volumetric_fog_volume_size(96 if quality_mode==2 else 64,96 if quality_mode==2 else 64)
 	sky_env.ssao_enabled=ultra
-	sky_env.ssao_intensity=1.45
-	sky_env.ssao_radius=1.4
+	sky_env.ssao_intensity=1.25
+	sky_env.ssao_radius=.8
+	sky_env.ssao_power=1.5
+	sky_env.ssao_detail=.6
+	sky_env.ssao_horizon=.06
+	sky_env.ssao_sharpness=.95
 	sky_env.ssil_enabled=ultra and quality_mode==2
+	sky_env.ssr_enabled=ultra and quality_mode==2
+	sky_env.ssr_max_steps=64
+	sky_env.ssr_fade_in=.15
+	sky_env.ssr_fade_out=2.0
+	sky_env.ssr_depth_tolerance=.18
 	sky_env.glow_enabled=ultra
-	sky_env.glow_intensity=0.30
+	sky_env.glow_intensity=.22
+	sky_env.glow_strength=.7
+	sky_env.glow_bloom=0
+	sky_env.glow_hdr_threshold=1.2
+	sky_env.glow_hdr_scale=1.3
+	sky_env.glow_blend_mode=Environment.GLOW_BLEND_MODE_SCREEN
+	for i in range(1,8):sky_env.set("glow_levels/%d"%i,0.0)
+	sky_env.set("glow_levels/3",.45)
+	sky_env.set("glow_levels/5",.20)
 	sky_env.volumetric_fog_enabled=ultra and quality_mode==2
-	sky_env.volumetric_fog_density=0.012
+	sky_env.volumetric_fog_density=.0018
+	sky_env.volumetric_fog_albedo=Color("#d5e2ed")
+	sky_env.volumetric_fog_anisotropy=.35
+	sky_env.volumetric_fog_length=110
+	sky_env.volumetric_fog_detail_spread=2.2
+	sky_env.volumetric_fog_ambient_inject=.2
+	sky_env.volumetric_fog_sky_affect=.12
+	sky_env.adjustment_enabled=true
+	sky_env.adjustment_contrast=1.05
+	sky_env.adjustment_saturation=.92
 	if is_instance_valid(camera_dof):
 		camera_dof.dof_blur_far_enabled=false
-		camera_dof.dof_blur_amount=0.07
+		camera_dof.dof_blur_amount=.07
+
+func add_camera_collider(n:MeshInstance3D)->void:
+	n.create_trimesh_collision()
+	for child in n.get_children():
+		if child is StaticBody3D:
+			child.collision_layer=16
+			child.collision_mask=0
+			camera_colliders+=1
 
 func restart_renderer()->void:
 	if OS.get_name()!="Windows":
@@ -2657,6 +2780,7 @@ func begin_replay()->void:
 	if is_instance_valid(splash):splash.emitting=false
 
 func play_replay(dt:float)->void:
+	gameplay_camera.deactivate(camera)
 	replay_elapsed+=dt*0.75
 	var index:=int(replay_elapsed/0.05)
 	if index>=replay_frames.size()-1:
@@ -2729,6 +2853,7 @@ func cinematic_step(t:float,dt:float,shot:int)->void:
 	if is_instance_valid(sound):sound.update(dt,gait,0,track,true)
 
 func start_exploration()->void:
+	gameplay_camera.deactivate(camera)
 	if state!="menu" or online:return
 	state="explore"
 	menu_section="explore"

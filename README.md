@@ -190,3 +190,11 @@ This is a vertical-slice draft, not a claim of a finished AAA production.
 - G cycles walk/trot/gallop target speed; Shift remains boost. Wet grass/mud and shallow water affect grip, acceleration, speed, braking and stamina. Improved gait speed thresholds also apply to races and model showroom.
 - Animated Fresnel-style river shading and shore foam; softened chase camera heading/focus tracking. Existing weather, photo mode, expedition and saves preserved.
 - V21 headless tests verify actual triangle sampling, hoof-bone mapping, effect pool bounds, stamina, weather and return to menu. Graphical appearance and frame rate must still be checked on Windows hardware.
+
+## V22 — Cinematic Graphics Edition
+
+- Integrates the V21 technical artist kit into the running game rather than distributing detached example scripts. ACES exposure .95/white 6.5, warmer daylight, subtle blue aerial fog, SSAO and glow in Forward+, SSR and volumetric fog on High. High uses an 8192 directional shadow atlas in Forward+ and 96×96 volumetric fog resolution; Compatibility retains a lower-cost fallback. Select Settings → ULTRA · VULKAN, then High on a capable Windows GPU. Existing track/weather palettes and the original sky remain.
+- Separate live SpringArm gameplay camera, FOV 70–92, steering roll, boost shake, mouse orbit and 2-second recenter. Real terrain and road triangle colliders plus obstacle proxy colliders use camera-only layer 16. Menu, countdown, replay and photo camera remain separate.
+- Race HUD keeps actual rank, progress, rival markers, warnings, stamina, mini-map and reward data, with Tween-smoothed telemetry and lower-right circular speed/gait gauge. Boost activates edge speed-line shader.
+- Positional 3D hoof Foley with speed-scaled pitch; synthesized heartbeat and breathing loops fade below 20 stamina. Exploration hoof events use the same spatial player (no duplicated timer). Source generator `native/generate_fatigue.py` creates original PCM loops.
+- Build from V21: `python native/build_showcase.py <path-to-Khuleg-Realism-V21.exe>`. V22 smoke test verifies ACES, fog values, real collision bodies, SpringArm activation/FOV/roll/recenter, boost HUD and fatigue audio. Native Windows GPU rendering, FPS and audio quality still need device testing.

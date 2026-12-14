@@ -6,9 +6,9 @@ import struct, hashlib, subprocess, sys
 root=Path(__file__).resolve().parent
 # V21 builds on the exact prior standalone package, retaining all its licensed
 # assets and imported resources. Pass the prior EXE as the first argument.
-old=Path(sys.argv[1]) if len(sys.argv)>1 else root.parent/'dist'/'Khuleg-Legends-V20.exe'
-out=root.parent/'dist'/'Khuleg-Realism-V21.exe'
-pack=root.parent/'dist'/'Khuleg-Realism-V21.pck'
+old=Path(sys.argv[1]) if len(sys.argv)>1 else root.parent/'dist'/'Khuleg-Realism-V21.exe'
+out=root.parent/'dist'/'Khuleg-Cinematic-V22.exe'
+pack=root.parent/'dist'/'Khuleg-Cinematic-V22.pck'
 out.parent.mkdir(parents=True,exist_ok=True)
 def align(n):return (n+15)&~15
 with old.open('rb') as f:
@@ -22,8 +22,12 @@ with old.open('rb') as f:
   if name.endswith(('.gd.remap','.gdc')) or name=='main.tscn.remap' or name.startswith('.godot/exported/'):continue
   f.seek(start+base+offset);blob=f.read(size);assert hashlib.md5(blob).digest()==digest,name;data[name]=blob
  f.seek(0);exe=bytearray(f.read(start))
-for name in ['race.gd','horse.gd','stable_showroom.gd','open_steppe.gd','steppe_hud.gd','race_audio.gd','ride_surface.gd','hoofprint.gdshader','hoof_ripple.gdshader','steppe_water.gdshader']:
+for name in ['race.gd','cinematic_camera.gd','derby_hud.gd','speed_lines.gdshader','horse.gd','stable_showroom.gd','open_steppe.gd','steppe_hud.gd','race_audio.gd','ride_surface.gd','hoofprint.gdshader','hoof_ripple.gdshader','steppe_water.gdshader']:
  data[name]=(root/name).read_bytes()
+if not (root/'audio'/'heartbeat.pcm').exists() or not (root/'audio'/'breathing.pcm').exists():
+ subprocess.run([sys.executable,str(root/'generate_fatigue.py')],check=True)
+for name in ['heartbeat','breathing']:
+ data['audio/'+name+'.pcm']=(root/'audio'/ (name+'.pcm')).read_bytes()
 # Build format-v2 directory, relative file offsets and per-file digests.
 directory=bytearray();payload=bytearray()
 for name,blob in sorted(data.items()):

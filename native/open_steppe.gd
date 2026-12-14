@@ -394,7 +394,7 @@ func step(dt:float,throttle:float,turn:float,boost:bool=false)->void:
 	mount.contact_shadow(air)
 	if is_instance_valid(surface_fx):
 		var hit:bool=surface_fx.update(dt,velocity,air)
-		if hit:game.sound.effect("hoof_wet" if wet or rain_wet else "hoof",-13+velocity*.22,0.97)
+		if hit:game.sound.contact(mount.global_position,velocity,3 if wet or rain_wet else 0)
 	stream_near()
 	for i in range(PLACES.size()):
 		if Vector2(next.x,next.z).distance_to(PLACES[i].pos)<26:
@@ -405,7 +405,7 @@ func step(dt:float,throttle:float,turn:float,boost:bool=false)->void:
 				var cfg=ConfigFile.new()
 				cfg.set_value("world","discovered",discovered)
 				cfg.save("user://exploration_v19.cfg")
-	game.sound.update(dt,velocity,air,3 if wet else 0,velocity>.3,true)
+	game.sound.update(dt,velocity,air,3 if wet else 0,velocity>.3,true,stamina,mount.global_position)
 func camera_update(dt:float,instant:bool=false)->void:
 	if not is_instance_valid(mount):return
 	if is_instance_valid(rain):
