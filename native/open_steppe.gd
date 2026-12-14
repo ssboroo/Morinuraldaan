@@ -44,7 +44,7 @@ const QUEST_TEXT=["Уяачийн хотод очиж захиагаа ав.","�
 var quest_notice=""
 var notice_timer:float=0.0
 var weather_mode:int=0
-var rain:CPUParticles3D
+var rain:Node3D
 var herd:Array[Dictionary]=[]
 var waypoint:Node3D
 var photo_mode=false
@@ -290,13 +290,13 @@ func make_decor(c:Vector2i)->void:
 		var a:Dictionary=decor_assets[name]
 		var rock=name=="scanned_rock"
 		var transforms:Array[Transform3D]=[]
-		var count=20 if rock else [85,150,230][game.quality_mode]
+		var count=20 if rock else [85,180,320][game.quality_mode]
 		for i in range(count):
 			var p=Vector3(rng.randf_range(0,DECOR_CELL),0,rng.randf_range(0,DECOR_CELL))
 			var wx=p.x+n.position.x
 			var wz=p.z+n.position.z
 			if absf(wx-river_x(wz))<15 or absf(wz-28*sin(wx*.007))<4:continue
-			if not rock and noise.get_noise_2d(wx*2,wz*2)<-.20:continue
+			if not rock and (noise.get_noise_2d(wx*2,wz*2)<-.20 or surface_normal(wx,wz).y<.86):continue
 			p.y=ground(wx,wz)
 			var bounds:AABB=a.bounds
 			var k=(rng.randf_range(.48,1.7) if rock else rng.randf_range(.22,.48))/maxf(bounds.size.y,.001)
@@ -312,7 +312,7 @@ func make_decor(c:Vector2i)->void:
 		for i in range(transforms.size()):mm.set_instance_transform(i,transforms[i])
 		var inst=MultiMeshInstance3D.new()
 		inst.multimesh=mm
-		inst.material_override=a.mat
+		inst.material_override=a.mat if rock else game.wind_grass(a.mat,a.bounds)
 		inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if not rock else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		n.add_child(inst)
 	# Forest clusters in two valleys, fitted real trees with scale preserved.
@@ -391,6 +391,7 @@ func step(dt:float,throttle:float,turn:float,boost:bool=false)->void:
 	mount.set_ground_pose(slope,-Vector3(cos(heading),0,-sin(heading)).dot(surface_normal(next.x,next.z)),dt)
 	mount.animate(dt,velocity,air>.01,turn,vertical)
 	if is_instance_valid(surface_fx):mount.position.y+=surface_fx.fit_ground(dt,air)
+	if is_instance_valid(surface_fx):surface_fx.apply_ik(air)
 	mount.contact_shadow(air)
 	if is_instance_valid(surface_fx):
 		var hit:bool=surface_fx.update(dt,velocity,air)
@@ -547,17 +548,30 @@ func update_herd(dt:float)->void:
 		h.animate(dt,v,false,0)
 		h.contact_shadow(0)
 func build_rain()->void:
-	rain=CPUParticles3D.new()
-	rain.amount=360
+	var gpu=RenderingServer.get_current_rendering_method()=="forward_plus" and DisplayServer.get_name()!="headless"
+	rain=GPUParticles3D.new() if gpu else CPUParticles3D.new()
+	rain.amount=900 if gpu else 360
 	rain.lifetime=1.1
 	rain.local_coords=true
-	rain.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
-	rain.emission_box_extents=Vector3(13,5,13)
-	rain.direction=Vector3(.16,-1,.06)
-	rain.spread=4
-	rain.gravity=Vector3(0,-9,0)
-	rain.initial_velocity_min=8
-	rain.initial_velocity_max=13
+	if gpu:
+		var p=ParticleProcessMaterial.new()
+		p.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		p.emission_box_extents=Vector3(13,5,13)
+		p.direction=Vector3(.16,-1,.06)
+		p.spread=4
+		p.gravity=Vector3(0,-9,0)
+		p.initial_velocity_min=8
+		p.initial_velocity_max=13
+		rain.process_material=p
+		rain.visibility_aabb=AABB(Vector3(-18,-20,-18),Vector3(36,35,36))
+	else:
+		rain.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
+		rain.emission_box_extents=Vector3(13,5,13)
+		rain.direction=Vector3(.16,-1,.06)
+		rain.spread=4
+		rain.gravity=Vector3(0,-9,0)
+		rain.initial_velocity_min=8
+		rain.initial_velocity_max=13
 	var mesh=QuadMesh.new()
 	mesh.size=Vector2(.013,.30)
 	var mat=StandardMaterial3D.new()
@@ -566,7 +580,8 @@ func build_rain()->void:
 	mat.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
 	mat.albedo_color=Color(.77,.88,1,.38)
 	mesh.material=mat
-	rain.mesh=mesh
+	if gpu:rain.draw_pass_1=mesh
+	else:rain.mesh=mesh
 	rain.emitting=false
 	add_child(rain)
 func cycle_weather()->void:
@@ -605,4 +620,21 @@ func capture_photo()->void:
 	var image=game.get_viewport().get_texture().get_image()
 	var result=image.save_png(folder+"/Khuleg-"+stamp+".png")
 	quest_notice="ЗУРАГ ХАДГАЛАГДЛАА" if result==OK else "ЗУРАГ ХАДГАЛЖ ЧАДСАНГҮЙ"
+	notice_timer=5
+
+
+func export_heightmap()->void:
+	# Terrain3D-compatible floating height raster sampled at exact native grid.
+	var image=Image.create(385,385,false,Image.FORMAT_RF)
+	for z in range(385):
+		for x in range(385):
+			image.set_pixel(x,z,Color(height_field(-LIMIT+x*4,-LIMIT+z*4),0,0,1))
+	var folder="user://terrain_export"
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
+	var error=image.save_exr(folder+"/khuleg_height.exr",true)
+	var file=FileAccess.open(folder+"/terrain.json",FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify({"width":385,"height":385,"spacing_m":4,"origin_x":-LIMIT,"origin_z":-LIMIT,"units":"metres","format":"float EXR"},"  "))
+		file.close()
+	quest_notice="ГАЗРЫН ӨНДӨРШИЛ ХАДГАЛАГДЛАА" if error==OK else "ӨНДӨРШИЛ ХАДГАЛЖ ЧАДСАНГҮЙ"
 	notice_timer=5

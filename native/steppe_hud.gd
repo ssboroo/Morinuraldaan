@@ -33,7 +33,7 @@ func _draw()->void:
 	draw_rect(Rect2(22,h-112,610,88),Color(.051,.067,.09,.86))
 	text_at("W / ↑ Хурд   S / ↓ Зогс   A D / ← → Чиглэл   G Явдал",Vector2(35,h-84),15)
 	text_at("E Даалгавар  ·  V Камер  ·  N Өдөр/орой  ·  B Цаг агаар",Vector2(35,h-58),14,gold)
-	text_at("P Фото горим  ·  F12 Зураг  ·  ESC Буцах",Vector2(35,h-35),13,white)
+	text_at("P Фото  ·  F12 Зураг  ·  F10 Газар экспорт  ·  ESC Буцах",Vector2(35,h-35),13,white)
 	draw_rect(Rect2(w-258,h-105,236,78),Color(.051,.067,.09,.88))
 	text_at("%02d КМ/Ц"%roundi(world.velocity*3.6),Vector2(w-215,h-65),31)
 	text_at(world.GAIT_NAMES[world.gait_mode],Vector2(w-240,h-78),14,gold)

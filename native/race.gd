@@ -285,6 +285,33 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		presentation.play_intro()
+	if "--v24-test" in OS.get_cmdline_user_args():
+		var old_quality=quality_mode
+		quality_mode=2
+		configure_graphics()
+		for key in ["rock_ground_diff.jpg","rock_ground_normal.jpg","dirt_diff.jpg","dirt_normal.jpg","path_diff.jpg","path_normal.jpg"]:
+			var actual=external_texture(key)
+			assert(actual!=null and actual.get_width()==4096)
+		quality_mode=old_quality
+		configure_graphics()
+		start_exploration()
+		var w=exploration
+		var sk:Skeleton3D=w.mount.horse_skeleton
+		var foot:int=w.surface_fx.ids[0]
+		var cannon:int=sk.get_bone_parent(foot)
+		var lower:int=sk.get_bone_parent(cannon)
+		var original=sk.to_global(sk.get_bone_global_pose(foot).origin)
+		var target=original+Vector3.UP*.05
+		var solver=preload("res://hoof_ik.gd")
+		assert(solver.solve(sk,lower,cannon,foot,target,.65))
+		var changed=sk.to_global(sk.get_bone_global_pose(foot).origin)
+		assert(changed.distance_to(target)<original.distance_to(target)+.001)
+		w.export_heightmap()
+		assert(FileAccess.file_exists("user://terrain_export/khuleg_height.exr"))
+		assert(FileAccess.file_exists("user://terrain_export/terrain.json"))
+		show_home()
+		print("V24: real 4K textures, analytic two-bone IK, terrain EXR export, renderer safeguards and world return OK")
+		get_tree().quit()
 	if "--v23-test" in OS.get_cmdline_user_args():
 		assert(home_buttons.size()==7 and home_slots.size()==7)
 		assert(is_instance_valid(game_hud.speed_ring) and game_hud.speed_ring.fill_mode==TextureProgressBar.FILL_CLOCKWISE)
@@ -1557,7 +1584,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="ӨВ СОЁЛ  /  V23"
+	edition.text="ТАЛЫН БОДИТ ЕРТӨНЦ  /  V24"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1817,6 +1844,7 @@ func _input(event:InputEvent)->void:
 				KEY_G:exploration.gait_mode=(exploration.gait_mode+1)%3
 				KEY_P:exploration.toggle_photo()
 				KEY_F12:exploration.capture_photo()
+				KEY_F10:exploration.export_heightmap()
 				KEY_N:
 					exploration.evening=not exploration.evening
 					exploration.apply_sun()
@@ -2670,19 +2698,34 @@ func create_splash()->void:
 	splash.emitting=false
 
 func external_texture(name:String)->Texture2D:
-	if external_texture_cache.has(name):return external_texture_cache[name]
+	var key=name+":"+str(quality_mode)
+	if external_texture_cache.has(key):return external_texture_cache[key]
 	var path:="res://assets/custom/"+name
+	if quality_mode==2 and FileAccess.file_exists("res://assets/v24/"+name):path="res://assets/v24/"+name
 	if not FileAccess.file_exists(path):return null
 	var im:=Image.new()
 	if im.load_jpg_from_buffer(FileAccess.get_file_as_bytes(path))!=OK:return null
 	im.generate_mipmaps()
 	var tex:=ImageTexture.create_from_image(im)
-	external_texture_cache[name]=tex
+	external_texture_cache[key]=tex
 	return tex
 
 func configure_graphics()->void:
 	var advanced:=RenderingServer.get_current_rendering_method()=="forward_plus"
 	var ultra:=advanced and quality_mode>0
+	var vp=get_viewport()
+	# FSR2 has its own temporal reconstruction; use standalone TAA at native resolution.
+	vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR2 if advanced and quality_mode==1 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale=.77 if advanced and quality_mode==1 else 1.0
+	vp.use_taa=advanced and quality_mode==2
+	vp.msaa_3d=Viewport.MSAA_DISABLED if advanced and quality_mode>0 else Viewport.MSAA_2X
+	sky_env.sdfgi_enabled=advanced and quality_mode==2
+	sky_env.sdfgi_cascades=4
+	sky_env.sdfgi_min_cell_size=.5
+	sky_env.sdfgi_energy=.65
+	sky_env.sdfgi_read_sky_light=true
+	sky_env.sdfgi_use_occlusion=true
+	sky_material.set_shader_parameter("cloud_quality",1.0 if advanced and quality_mode==2 else 0.0)
 	sky_env.tonemap_mode=Environment.TONE_MAPPER_ACES
 	sky_env.tonemap_exposure=.95
 	sky_env.tonemap_white=6.5
@@ -2774,6 +2817,7 @@ func build_scanned_foliage(name:String,density:float)->void:
 	var material:Material=model.get_active_material(0)
 	var measured:=mesh.get_aabb()
 	var scale_factor:=0.36/maxf(measured.size.y,0.02)
+	material=wind_grass(material,measured)
 	src.free()
 	var detail_rng:=RandomNumberGenerator.new()
 	detail_rng.seed=17015+track*731+int(name.hash())
@@ -2781,7 +2825,7 @@ func build_scanned_foliage(name:String,density:float)->void:
 		var mm:=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.mesh=mesh
-		mm.instance_count=int([64,128,200][quality_mode]*density)
+		mm.instance_count=int([64,150,260][quality_mode]*density)
 		for i in range(mm.instance_count):
 			var d:=float(start_d)+detail_rng.randf_range(0,34)
 			var x:=detail_rng.randf_range(8.1,20.0)*(-1 if i%2==0 else 1)
@@ -2965,3 +3009,14 @@ func show_finish_board(rank:int,slow:bool)->void:
 	if not is_instance_valid(finish_board):return
 	panel.hide()
 	finish_board.present(result_rows(),"БАРИА  /  %d-Р БАЙР"%rank,"%s  ·  %s  ·  %d ШАГАЙ  ·  %d ҮСРЭЛТ"%[NAMES[track],format_finish_time(clock),score,jumps_cleared],play_button.text,not play_button.disabled,replay_button.visible,slow and not online)
+
+
+func wind_grass(source:Material,bounds:AABB)->Material:
+	if not source is StandardMaterial3D or not source.albedo_texture:return source
+	var m=ShaderMaterial.new()
+	m.shader=preload("res://grass_wind.gdshader")
+	m.set_shader_parameter("albedo_tex",source.albedo_texture)
+	m.set_shader_parameter("tint",source.albedo_color)
+	m.set_shader_parameter("blade_height",maxf(bounds.size.y,.001))
+	m.set_shader_parameter("blade_bottom",bounds.position.y)
+	return m

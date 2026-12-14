@@ -3,9 +3,39 @@ uniform sampler2D panorama:source_color,filter_linear_mipmap;
 uniform vec4 weather_tint:source_color=vec4(1.0);
 uniform float overcast=0.0;
 uniform float golden=0.0;
+uniform float cloud_quality=0.0;
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float n(vec2 p){vec2 i=floor(p);vec2 f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float v=0.0;float a=0.52;for(int i=0;i<5;i++){v+=a*n(p);p=p*2.05+vec2(11.7,7.3);a*=0.5;}return v;}
+float hash3(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
+float noise3(vec3 p){
+	vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+	float a=mix(mix(hash3(i),hash3(i+vec3(1,0,0)),f.x),mix(hash3(i+vec3(0,1,0)),hash3(i+vec3(1,1,0)),f.x),f.y);
+	float b=mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y);
+	return mix(a,b,f.z);
+}
+float cloud_density(vec3 p){
+	float shape=noise3(p*.013)*.65+noise3(p*.031)*.25+noise3(p*.082)*.10;
+	float layer=smoothstep(0.0,.2,p.y/240.0)*(1.0-smoothstep(.65,1.0,p.y/240.0));
+	return max(0.0,shape-(.52-overcast*.13))*layer*1.7;
+}
+vec4 march_cloud(vec3 ray){
+	float y=max(ray.y,.045);
+	float start=520.0/y;
+	float step_len=240.0/y/12.0;
+	vec3 scatter=vec3(0.0);float tr=1.0;
+	for(int i=0;i<12;i++){
+		vec3 p=ray*(start+(float(i)+.5)*step_len);
+		p.y-=520.0;
+		float density=cloud_density(p);
+		float absorb=1.0-exp(-density*step_len*.018);
+		float light=clamp(.75+(density-cloud_density(p+vec3(-22,35,-16)))*1.6,.35,1.0);
+		vec3 c=mix(vec3(.56,.65,.78),vec3(1.0,.95,.85),light);
+		scatter+=tr*absorb*c;tr*=1.0-absorb;
+		if(tr<.03)break;
+	}
+	return vec4(scatter,1.0-tr);
+}
 void sky(){
 	float y=max(EYEDIR.y,0.0);
 	vec3 horizon=vec3(0.56,0.73,0.88);
@@ -16,6 +46,7 @@ void sky(){
 	float mask=smoothstep(0.52,0.69,cloud)*smoothstep(0.015,0.16,y);
 	vec3 shade=mix(vec3(0.78,0.84,0.91),vec3(1.0,0.99,0.96),smoothstep(0.53,0.77,cloud));
 	vec3 pure=mix(skycol,shade,mask);
+	if(cloud_quality>0.5 && !AT_CUBEMAP_PASS && y>0.07){vec4 volume=march_cloud(EYEDIR);pure=mix(pure,volume.rgb+skycol*(1.0-volume.a),smoothstep(.07,.18,y));}
 	vec2 photo_uv=vec2(fract(SKY_COORDS.x+0.18),clamp(0.50+(SKY_COORDS.y-0.50)*2.0,0.0,1.0));
 	vec3 photo=texture(panorama,photo_uv).rgb;
 	photo=pow(max(photo,vec3(0.0)),vec3(0.62));

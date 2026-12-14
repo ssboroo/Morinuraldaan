@@ -207,3 +207,12 @@ This is a vertical-slice draft, not a claim of a finished AAA production.
 - Finish leaderboard displays recorded AI crossing time and actual player time/reward; opponents not yet finished are explicitly labeled ДУУСААГҮЙ, and unsupported online opponent times/rewards are not invented. Offline finish slow motion restores engine time-scale; online remains normal-speed. Retry/next race, replay and home buttons preserve existing handlers.
 - Scene roots: `native/main_menu_v23.tscn` (runtime child construction in race.gd, stagger behavior in main_menu_v23.gd); `race_hud_v23.tscn` (derby_hud.gd); `finish_leaderboard_v23.tscn` (finish_board.gd). Main runtime tree: CanvasLayer → screen-copy + shared Theme root → MainMenu, submenu glass, RaceHUD (glass/track progress/radial speed/stamina/boost), FinishLeaderboard (centered glass, headers, scroll rows, actions). All inherit original game state.
 - Build from V22: `python native/build_showcase.py <path-to-Khuleg-Cinematic-V22.exe>`. V23 regression verifies menu, theme, radial bars, low stamina pulse, real result rows and safe return. Window GPU blur/shader visual appearance and frame rate require native verification.
+
+## V24 — Ultra Steppe Edition
+
+- Select Settings → ULTRA · VULKAN to use Forward+ (Compatibility remains available). Balanced uses FSR2 at 77% render scale; High uses native resolution TAA, SDFGI (four cascades), SSIL, SSR and volumetric fog. FSR2 and standalone TAA are not stacked.
+- High adds a procedural ray-marched 3D cloud density layer. Scanned grass receives wind animation, with denser slope/noise-filtered procedural vegetation and existing streaming. Forward+ uses GPU hoof splash/dust and exploration rain particles; CPU fallback remains.
+- Three scanned 4K surface sets (diffuse and OpenGL normals) load on High; roughness remains shader-driven. Run `python native/download_v24_textures.py` to obtain verified source maps.
+- Exploration includes bounded analytic two-bone hoof IK for planted feet, not full-body IK or motion capture.
+- F10 exports the procedural terrain as a floating-point EXR heightmap and JSON metadata for Terrain3D migration. The native Terrain3D GDExtension itself is not bundled in the standalone EXE.
+- Build from V23: `python native/build_showcase.py <path-to-Khuleg-Heritage-V23.exe>`. V24 headless checks passed for real textures, IK convergence, EXR export and world return. Windows Vulkan visuals and FPS require on-device testing.

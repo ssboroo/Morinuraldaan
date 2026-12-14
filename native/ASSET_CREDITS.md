@@ -27,3 +27,9 @@ Files downloaded via the official asset API and checked against its MD5 entries.
 
 ## V16 illustration assets
 Original generated promotional artwork for KHULEG: hero, five track illustrations, five horse portraits and three gear illustrations. These are authored for this project; they are not screenshots of the game engine. V15 third-party 3D asset credits above remain applicable.
+
+## V24 4K surface maps
+- https://polyhaven.com/a/rock_ground
+- https://polyhaven.com/a/dirt
+- https://polyhaven.com/a/grass_path_2
+4K diffuse and OpenGL normal JPGs from Poly Haven, CC0 (https://polyhaven.com/license). Downloaded using the official API and checked against its MD5 entries. See download_v24_textures.py.

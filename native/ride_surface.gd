@@ -1,4 +1,6 @@
 extends Node3D
+const IK=preload("res://hoof_ik.gd")
+var solved_contacts:int=0
 ## Bounded footprint and impact pool; pressure events are sampled from four animated hoof bones.
 const CAP=96
 var world:Node
@@ -8,7 +10,7 @@ var previous:Array[float]=[]
 var base_height:Array[float]=[]
 var last_positions:Array[Vector3]=[]
 var prints:Array[MeshInstance3D]=[]
-var bursts:Array[CPUParticles3D]=[]
+var bursts:Array[Node3D]=[]
 var cursor=0
 var burst_cursor=0
 var ripples:Array[Dictionary]=[]
@@ -59,19 +61,32 @@ func setup(w:Node,h:Node3D)->void:
 		node.hide()
 		ripples.append({"node":node,"age":2.0})
 	for i in range(8):
-		var emitter=CPUParticles3D.new()
+		var gpu=RenderingServer.get_current_rendering_method()=="forward_plus" and DisplayServer.get_name()!="headless"
+		var emitter:Node3D=GPUParticles3D.new() if gpu else CPUParticles3D.new()
 		emitter.amount=10
 		emitter.lifetime=.48
 		emitter.one_shot=true
 		emitter.explosiveness=.82
 		emitter.local_coords=false
-		emitter.direction=Vector3.UP
-		emitter.spread=75
-		emitter.initial_velocity_min=.5
-		emitter.initial_velocity_max=2.4
-		emitter.gravity=Vector3(0,-2.0,0)
-		emitter.scale_amount_min=.045
-		emitter.scale_amount_max=.105
+		if gpu:
+			var p=ParticleProcessMaterial.new()
+			p.direction=Vector3.UP
+			p.spread=75
+			p.initial_velocity_min=.5
+			p.initial_velocity_max=2.4
+			p.gravity=Vector3(0,-2,0)
+			p.scale_min=.045
+			p.scale_max=.105
+			emitter.process_material=p
+			emitter.visibility_aabb=AABB(Vector3(-4,-2,-4),Vector3(8,6,8))
+		else:
+			emitter.direction=Vector3.UP
+			emitter.spread=75
+			emitter.initial_velocity_min=.5
+			emitter.initial_velocity_max=2.4
+			emitter.gravity=Vector3(0,-2,0)
+			emitter.scale_amount_min=.045
+			emitter.scale_amount_max=.105
 		var mesh=QuadMesh.new()
 		mesh.size=Vector2(1,1)
 		var mat=StandardMaterial3D.new()
@@ -100,7 +115,8 @@ func setup(w:Node,h:Node3D)->void:
 		water_mesh.material=water_material
 		emitter.set_meta("dust_mesh",mesh)
 		emitter.set_meta("water_mesh",water_mesh)
-		emitter.mesh=mesh
+		if gpu:emitter.draw_pass_1=mesh
+		else:emitter.mesh=mesh
 		emitter.emitting=false
 		add_child(emitter)
 		bursts.append(emitter)
@@ -163,13 +179,22 @@ func emit_contact(p:Vector3,speed:float)->void:
 	var burst=bursts[burst_cursor]
 	burst_cursor=(burst_cursor+1)%bursts.size()
 	burst.global_position=Vector3(p.x,maxf(height,.28) if wet else height+.025,p.z)
-	burst.mesh=burst.get_meta("water_mesh") if wet else burst.get_meta("dust_mesh")
-	burst.scale_amount_min=.024 if wet else .07
-	burst.scale_amount_max=.060 if wet else .19
-	var material:StandardMaterial3D=burst.mesh.material
+	var selected=burst.get_meta("water_mesh") if wet else burst.get_meta("dust_mesh")
+	var material:StandardMaterial3D=selected.material
 	material.albedo_color=Color(.69,.86,.91,.65) if wet else (Color(.24,.17,.10,.62) if rainy else Color(.58,.43,.25,.45))
-	burst.initial_velocity_max=clampf(speed*.18,.8,2.8)
-	burst.gravity=Vector3(0,-8.5 if wet else -2.2,0)
+	if burst is GPUParticles3D:
+		burst.draw_pass_1=selected
+		var pp=burst.process_material
+		pp.scale_min=.024 if wet else .07
+		pp.scale_max=.060 if wet else .19
+		pp.initial_velocity_max=clampf(speed*.18,.8,2.8)
+		pp.gravity=Vector3(0,-8.5 if wet else -2.2,0)
+	else:
+		burst.mesh=selected
+		burst.scale_amount_min=.024 if wet else .07
+		burst.scale_amount_max=.060 if wet else .19
+		burst.initial_velocity_max=clampf(speed*.18,.8,2.8)
+		burst.gravity=Vector3(0,-8.5 if wet else -2.2,0)
 	burst.restart()
 	burst.emitting=true
 
@@ -188,3 +213,18 @@ func fit_ground(dt:float,air:float)->float:
 	var support=(errors[-1]+errors[-2])*.5
 	body_lift=lerpf(body_lift,clampf(support,-.10,.18),1.0-exp(-dt*8.0))
 	return body_lift
+
+
+func apply_ik(air:float)->void:
+	if air>.015 or not is_instance_valid(horse.horse_skeleton):return
+	var sk:Skeleton3D=horse.horse_skeleton
+	for i in range(ids.size()):
+		var p=hoof_position(ids[i])
+		var surface:float=world.ground(p.x,p.z)+base_height[i]
+		var offset=surface-p.y
+		if absf(offset)>.25 or absf(offset)<.006:continue
+		if previous[i]>base_height[i]+.18:continue
+		var cannon=sk.get_bone_parent(ids[i])
+		if cannon<0:continue
+		var lower=sk.get_bone_parent(cannon)
+		if IK.solve(sk,lower,cannon,ids[i],p+Vector3.UP*clampf(offset,-.14,.14),.65):solved_contacts+=1
