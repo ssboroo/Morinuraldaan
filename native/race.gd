@@ -165,6 +165,9 @@ var path_mat: StandardMaterial3D
 var sky_env: Environment
 var dust: GPUParticles3D
 var screen: CanvasLayer
+var startup:Control
+var national_flag_texture:Texture2D
+const Startup=preload("res://startup_screen.gd")
 const NET_PORT := 27844
 var online := false
 var connected := false
@@ -290,7 +293,18 @@ func _ready() -> void:
 	build_course()
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
-		presentation.play_intro()
+		show_startup()
+	if "--title-test" in OS.get_cmdline_user_args():
+		show_startup(true)
+		assert(ProjectSettings.get_setting("application/boot_splash/image")=="res://assets/v28/studio_boot.png")
+		assert(FileAccess.file_exists("res://assets/v28/studio_boot.png"))
+		assert(startup.title.texture!=null and startup.studio.texture!=null and startup.flag.texture!=null and startup.buttons.size()==4)
+		startup.activate(2)
+		assert(is_instance_valid(startup.achievements))
+		startup.activate(0)
+		assert(not startup.visible and home.visible)
+		print("TITLE: studio, concept art, accurate SVG flag, four actions and achievement panel OK")
+		get_tree().quit()
 	if "--v28-test" in OS.get_cmdline_user_args():
 		var stable=Stable.new()
 		assert(stable.horses.size()==30 and stable.available(24) and not stable.available(25))
@@ -1162,6 +1176,7 @@ func flag(parent:Node3D,p:Vector3,c:Color,height_m:=3.6)->void:
 func build_gate(d:float,_felt:Material,_roof:Material,_bark:Material,finish:bool=true)->void:
 	var x:=curve(d)
 	var y:=height(d)
+	for side in [-1,1]:national_flag(course,Vector3(x+side*10.2,y,-d),5.0)
 	if ResourceLoader.exists("res://assets/custom/gate.glb"):
 		var prefab:PackedScene=load("res://assets/custom/gate.glb")
 		var gate:=prefab.instantiate() as Node3D
@@ -1664,7 +1679,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="ТАЛЫН БОДИТ ЕРТӨНЦ  /  V24"
+	edition.text="LIVING MONGOLIA  /  V28"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1911,6 +1926,7 @@ func position_horses(delta:float,turn:float)->void:
 		h.contact_shadow(float(h.get_meta("ai_air",0.0)))
 
 func _input(event:InputEvent)->void:
+	if is_instance_valid(startup) and startup.visible:return
 	if is_instance_valid(gameplay_camera) and gameplay_camera.active:gameplay_camera.mouse(event)
 	if state=="explore" and is_instance_valid(exploration):
 		if loading_race:return
@@ -1971,6 +1987,7 @@ func _input(event:InputEvent)->void:
 				toggle_pause()
 			elif state=="result" or (state=="menu" and menu_section!="home"):
 				show_home()
+			elif state=="menu" and menu_section=="home" and is_instance_valid(startup):startup.reopen()
 		elif event.keycode==KEY_ENTER and state=="menu" and menu_section=="home":
 			open_gold_section(home_index)
 			get_viewport().set_input_as_handled()
@@ -3178,3 +3195,24 @@ func next_region()->void:
 	region_choice=(region_choice+1)%7
 	end_exploration()
 	start_exploration()
+
+
+func show_startup(skip_splash:bool=false)->void:
+	if is_instance_valid(startup):startup.reopen();return
+	startup=Startup.new()
+	screen.add_child(startup)
+	startup.setup(self,skip_splash)
+
+func national_flag(parent:Node3D,p:Vector3,height_m:float=4.0)->void:
+	if national_flag_texture==null:national_flag_texture=Startup.national_flag()
+	var pole=mat(Color("#aa8c5c"),.45)
+	box(parent,p+Vector3(0,height_m*.5,0),Vector3(.07,height_m,.07),pole)
+	var plane=PlaneMesh.new()
+	plane.size=Vector2(2.0,1.0)
+	plane.orientation=PlaneMesh.FACE_Z
+	plane.subdivide_width=24
+	plane.subdivide_depth=8
+	var cloth=ShaderMaterial.new()
+	cloth.shader=preload("res://flag_cloth.gdshader")
+	cloth.set_shader_parameter("flag_image",national_flag_texture)
+	mesh_node(parent,plane,p+Vector3(1.0,height_m-.5,0),cloth)

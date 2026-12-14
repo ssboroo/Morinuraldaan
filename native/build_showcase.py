@@ -22,7 +22,7 @@ with old.open('rb') as f:
   if name.endswith(('.gd.remap','.gdc')) or name=='main.tscn.remap' or name.startswith('.godot/exported/'):continue
   f.seek(start+base+offset);blob=f.read(size);assert hashlib.md5(blob).digest()==digest,name;data[name]=blob
  f.seek(0);exe=bytearray(f.read(start))
-for name in ['race.gd','stable_profile.gd','stable_showroom.gd','presentation.gd','open_steppe.gd','horse.gd','horse_coat.gdshader','ride_surface.gd','steppe_hud.gd','sky.gdshader','terrain_native.gd','mount_physics.gd','living_world.gd','cascade.gdshader','open_steppe.gdshader','addons/terrain_3d/terrain.gdextension','addons/terrain_3d/LICENSE.txt']:
+for name in ['race.gd','stable_profile.gd','stable_showroom.gd','presentation.gd','open_steppe.gd','horse.gd','horse_coat.gdshader','ride_surface.gd','steppe_hud.gd','sky.gdshader','terrain_native.gd','mount_physics.gd','living_world.gd','cascade.gdshader','startup_screen.gd','flag_cloth.gdshader','title_flag.gdshader','open_steppe.gdshader','addons/terrain_3d/terrain.gdextension','addons/terrain_3d/LICENSE.txt']:
  data[name]=(root/name).read_bytes()
 if not (root/'assets/v25/khustai_dem.f32').exists():
  subprocess.run([sys.executable,str(root/'download_v25_dem.py')],check=True)
@@ -33,6 +33,27 @@ for key,lat,lon in [('orkhon',46.785,101.962),('khuvsgul',50.47,100.16),('gobi',
   subprocess.run([sys.executable,str(root/'download_v28_dem.py'),key,str(lat),str(lon)],check=True)
 for path in (root/'assets/v28').glob('*_dem.*'):
  data['assets/v28/'+path.name]=path.read_bytes()
+for name in ['studio_splash.jpg','studio_boot.png','title_screen.jpg','mongolia_flag.svg']:
+ data['assets/v28/'+name]=(root/'assets/v28'/name).read_bytes()
+# Exported Godot project.binary is ECFG: length-prefixed name and Variant bytes.
+# Set the official engine boot splash before the first script/UI frame.
+project=data['project.binary']
+assert project[:4]==b'ECFG'
+n=struct.unpack_from('<I',project,4)[0];pos=8;props={}
+for _ in range(n):
+ klen=struct.unpack_from('<I',project,pos)[0];pos+=4
+ k=project[pos:pos+klen];pos+=klen
+ vlen=struct.unpack_from('<I',project,pos)[0];pos+=4
+ props[k]=project[pos:pos+vlen];pos+=vlen
+assert pos==len(project)
+def variant_string(value):
+ raw=value.encode('utf8')
+ return struct.pack('<II',4,len(raw))+raw+b'\0'*((-len(raw))%4)
+props[b'application/boot_splash/image']=variant_string('res://assets/v28/studio_boot.png')
+props[b'application/boot_splash/show_image']=struct.pack('<II',1,1)
+props[b'application/boot_splash/fullsize']=struct.pack('<II',1,1)
+props[b'application/boot_splash/bg_color']=struct.pack('<Iffff',20,0,0,0,1)
+data['project.binary']=b'ECFG'+struct.pack('<I',len(props))+b''.join(struct.pack('<I',len(k))+k+struct.pack('<I',len(v))+v for k,v in props.items())
 # Build format-v2 directory, relative file offsets and per-file digests.
 directory=bytearray();payload=bytearray()
 for name,blob in sorted(data.items()):

@@ -40,3 +40,6 @@ Original generated promotional artwork for KHULEG: hero, five track illustration
 
 ## V28 living world
 Terrain Tiles (Mapzen), https://registry.opendata.aws/terrain-tiles/ ; SRTM data courtesy of the U.S. Geological Survey. Attribution: https://github.com/tilezen/joerd/blob/master/docs/attribution.md . Six additional 1.536 km square tiles sampled near Orkhon, Khuvsgul, Gobi, Khentii, Altai and Khui Doloon Khudag. Source 30 m nominal, oversampled to 4 m gameplay grid. Each region is artist-adapted, not a mapped digital twin. Procedural distant fauna (sheep/goat/deer silhouettes), birds, camp smoke and waterfall implemented in code; not third-party realistic meshes. Adult horse entries are 5 previous base models with 25 phenotype/coat entries, and 5 unlockable grown lineage slots.
+
+## V28 title identity
+RAINY.STUDIO boot logo and KHULEG title concept provided by the project owner; concept cleaned of inaccurate flag art. Accurate national SVG: https://commons.wikimedia.org/wiki/File:Flag_of_Mongolia.svg (public domain national symbol), rendered separately at the title and on cloth meshes at race gates. No generated national-emblem artwork used.

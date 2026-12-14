@@ -18,3 +18,6 @@ G — алхаа, шогшоо, цогио, давхил. M — зогсоод �
 Terrain Tiles / Mapzen: https://registry.opendata.aws/terrain-tiles/
 SRTM data courtesy of the U.S. Geological Survey.
 Terrain3D MIT license included. Windows Vulkan FPS and rendering require device testing.
+
+Шинэ эхлэл: RAINY.STUDIO → ХҮЛЭГ НААДАМ RACING. Тоглох / Тохиргоо / Амжилт / Гарах.
+Төрийн далбаа нь эх дэлгэц болон гараа/барианд тусдаа зөв соёмботой вектор дүрслэлээр гарна.
