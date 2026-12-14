@@ -52,11 +52,11 @@ func weather(kind:int)->void:
 	if atmosphere.stream!=sounds[key]:
 		atmosphere.stream=sounds[key]
 		atmosphere.play()
-func update(dt:float,speed:float,air:float,wet:int,racing:bool)->void:
+func update(dt:float,speed:float,air:float,wet:int,racing:bool,external_hooves:bool=false)->void:
 	if not is_instance_valid(atmosphere):return
 	atmosphere.volume_db=lerpf(atmosphere.volume_db,-30+minf(speed,15)*0.85 if racing else -32,clampf(dt*3,0,1))
 	music.volume_db=lerpf(music.volume_db,-25.0 if racing else -16.0,clampf(dt*2,0,1))
-	if not racing or speed<0.5 or air>0.02:
+	if external_hooves or not racing or speed<0.5 or air>0.02:
 		timer=0
 		return
 	timer-=dt

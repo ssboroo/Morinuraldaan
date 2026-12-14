@@ -205,7 +205,7 @@ func apply_studio_coat()->void:
 			child.set_surface_override_material(i,material)
 			detail_material_count+=1
 func cycle_gait()->void:
-	var speeds=[0.0,3.0,9.0,14.5]
+	var speeds=[0.0,1.8,4.8,14.5]
 	var index=speeds.find(gait_speed)
 	gait_speed=speeds[(index+1)%4]
 func toggle_lighting()->void:

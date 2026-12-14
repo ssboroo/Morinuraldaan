@@ -268,6 +268,31 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		presentation.play_intro()
+	if "--v21-test" in OS.get_cmdline_user_args():
+		start_exploration()
+		var w=exploration
+		assert(w.surface_fx.ids.size()==4 and w.surface_fx.prints.size()==96)
+		# Confirm the physical surface matches the mesh triangle itself.
+		var h=(w.height_field(0,0)+w.height_field(4,0)+w.height_field(0,4))/3.0
+		assert(absf(w.ground(4.0/3,4.0/3)-h)<.001)
+		var base:Vector3=w.mount.position
+		w.surface_fx.emit_contact(base,8.0)
+		assert(w.surface_fx.total_contacts==1 and w.surface_fx.prints[0].visible)
+		for i in range(110):w.surface_fx.emit_contact(base,8.0)
+		assert(w.surface_fx.prints.size()==96 and w.surface_fx.cursor==111%96)
+		w.surface_fx.emit_contact(Vector3(0,w.ground(0,0),0),4.0)
+		assert(w.surface_fx.ripples.size()==12 and w.surface_fx.ripples[0].node.visible)
+		w.stamina=100
+		for i in range(45):w.step(.016,1,0,true)
+		assert(w.velocity>0 and w.stamina<100)
+		w.cycle_weather()
+		w.cycle_weather()
+		assert(w.weather_mode==2)
+		w.camera_update(.016)
+		show_home()
+		assert(state=="menu" and course.visible)
+		print("V21: terrain contact interpolation, four hoof bones, bounded effects, wet terrain, stamina and chase camera OK")
+		get_tree().quit()
 	if "--v20-test" in OS.get_cmdline_user_args():
 		var p=CareerProfile.new()
 		p.tokens=30
@@ -346,7 +371,7 @@ func _ready() -> void:
 		shop.toggle_lighting()
 		assert(shop.studio_day)
 		shop.cycle_gait()
-		assert(shop.gait_speed==3.0)
+		assert(shop.gait_speed==1.8)
 		presentation.toggle_full_showroom()
 		presentation._process(0.0)
 		assert(presentation.full_showroom and not panel.visible and presentation.showroom.size.x>1000)
@@ -1455,7 +1480,7 @@ func build_gold_home(root:Control)->void:
 	footer.modulate=Color("#e0cdac")
 	home.add_child(footer)
 	var edition:=Label.new()
-	edition.text="LEGENDS OF THE STEPPE  /  V20"
+	edition.text="REALISM EDITION  /  V21"
 	edition.position=Vector2(1005,28)
 	edition.add_theme_font_size_override("font_size",15)
 	edition.modulate=menu_gold
@@ -1698,6 +1723,7 @@ func _input(event:InputEvent)->void:
 				KEY_V:exploration.camera_mode=(exploration.camera_mode+1)%3
 				KEY_E:exploration.interact()
 				KEY_B:exploration.cycle_weather()
+				KEY_G:exploration.gait_mode=(exploration.gait_mode+1)%3
 				KEY_P:exploration.toggle_photo()
 				KEY_F12:exploration.capture_photo()
 				KEY_N:

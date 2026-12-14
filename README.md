@@ -181,3 +181,12 @@ This is a vertical-slice draft, not a claim of a finished AAA production.
 - P activates free orbit photo mode, freezes riding and hides the HUD; drag to orbit, wheel to zoom, P/Esc returns. F12 captures the rendered viewport to the game's user-data photos directory (requires a graphical runtime). Explorer controller steering, triggers, brake, jump, interaction and camera added.
 - V20 preserves the V19 capture-ready compatibility adapter and authored animation, V18 showroom, campaign and multiplayer. No assertion of professional motion-capture recordings or finished AAA visuals.
 - Windows build: Khuleg-Legends-V20.exe. Tests verify sequential and duplicate-reward rejection, save/readback, real location interaction, weather state, photo freeze, herd setup and state restoration. Native Windows rendering/FPS/photo capture still need manual verification.
+
+## V21 — Realism Edition
+
+- Restores the exact V20 package as the build base, preserving all models, PBR textures, quests, showroom, careers and prior network code. Build: `python native/build_showcase.py <path-to-Khuleg-Legends-V20.exe>`.
+- Free-roam horse samples the actual 4 m terrain triangle surface rather than the continuous approximation; bounded two-support-hoof vertical stance correction and slope/turn lean make ground contact more consistent. These are authored-rig/stance approximations, not full motion capture or full IK.
+- Four hoof-bone contact sampling with phase-based fallback, 96 reusable hoofprints, 8 pooled dust/mud/water impact emitters, and 12 water-ripple meshes. Hoof sounds follow contact events rather than a separate timer in exploration.
+- G cycles walk/trot/gallop target speed; Shift remains boost. Wet grass/mud and shallow water affect grip, acceleration, speed, braking and stamina. Improved gait speed thresholds also apply to races and model showroom.
+- Animated Fresnel-style river shading and shore foam; softened chase camera heading/focus tracking. Existing weather, photo mode, expedition and saves preserved.
+- V21 headless tests verify actual triangle sampling, hoof-bone mapping, effect pool bounds, stamina, weather and return to menu. Graphical appearance and frame rate must still be checked on Windows hardware.

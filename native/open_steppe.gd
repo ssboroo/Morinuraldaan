@@ -3,6 +3,7 @@ extends Node3D
 const Horse=preload("res://horse.gd")
 const Scale=preload("res://model_scale.gd")
 const HUD=preload("res://steppe_hud.gd")
+const RideSurface=preload("res://ride_surface.gd")
 const LIMIT=768.0
 const DECOR_CELL=64.0
 const TERRAIN_CELL=128
@@ -52,6 +53,13 @@ var photo_pitch=.22
 var photo_distance=7.0
 var photo_drag=false
 var weather_clock:float=0.0
+var surface_fx:Node3D
+var camera_heading:float=0.0
+var camera_focus:Vector3
+var turn_rate:float=0.0
+var terrain_label="ХЭЭРИЙН ХӨРС"
+var gait_mode:int=2
+const GAIT_NAMES=["АЛХАА","ШОГШОО","ДАВХИЛ"]
 
 func setup(g:Node)->void:
 	game=g
@@ -76,6 +84,10 @@ func setup(g:Node)->void:
 	mount.build(game.HORSE_COATS[game.horse_variant],game.RIDER_COLORS[game.rider_variant],8,game.horse_variant)
 	mount.apply_equipment(game.profile.stable.horse(game.horse_variant).equipped)
 	mount.position=Vector3(-125,ground(-125,60)+0.12,60)
+	mount.animate(.01,0,false,0)
+	surface_fx=RideSurface.new()
+	add_child(surface_fx)
+	surface_fx.setup(self,mount)
 	var cfg=ConfigFile.new()
 	if cfg.load("user://exploration_v19.cfg")==OK:
 		var prev=cfg.get_value("world","discovered",[])
@@ -95,12 +107,25 @@ func setup(g:Node)->void:
 	apply_sun()
 func river_x(z:float)->float:
 	return 48.0*sin(z*.008)+20.0*sin(z*.019)
-func ground(x:float,z:float)->float:
+func height_field(x:float,z:float)->float:
 	var d=absf(x-river_x(z))
 	var rolling=10.0+noise.get_noise_2d(x,z)*20.0+7.0*sin(x*.004)*cos(z*.004)
 	var hills=pow(smoothstep(90,680,d),1.3)*(28+25*maxf(0,noise.get_noise_2d(x+200,z-500)))
 	var bed=-1.4+1.0*exp(-pow(z/27.0,2.0))
 	return lerpf(bed,maxf(2.4,rolling+hills),smoothstep(6.8,36,d))
+# Exact interpolation of the rendered terrain triangles (4 m grid).
+# The horse and props sample this rather than the continuous noise function.
+func ground(x:float,z:float)->float:
+	var a=floorf(x/4.0)*4.0
+	var b=floorf(z/4.0)*4.0
+	var u=(x-a)/4.0
+	var v=(z-b)/4.0
+	var h00=height_field(a,b)
+	var h10=height_field(a+4,b)
+	var h01=height_field(a,b+4)
+	if u+v<=1.0:return h00+(h10-h00)*u+(h01-h00)*v
+	var h11=height_field(a+4,b+4)
+	return h11+(h01-h11)*(1-u)+(h10-h11)*(1-v)
 func surface_normal(x:float,z:float)->Vector3:
 	return Vector3(ground(x-1,z)-ground(x+1,z),2.0,ground(x,z-1)-ground(x,z+1)).normalized()
 func make_terrain(x:int,z:int)->void:
@@ -114,9 +139,9 @@ func make_terrain(x:int,z:int)->void:
 		for i in range(n):
 			var px=float(x+i*4)
 			var pz=float(z+j*4)
-			verts.append(Vector3(i*4,ground(px,pz),j*4))
-			normals.append(surface_normal(px,pz))
-			var tangent=Vector3(2.0,ground(px+1,pz)-ground(px-1,pz),0).normalized()
+			verts.append(Vector3(i*4,height_field(px,pz),j*4))
+			normals.append(Vector3(height_field(px-1,pz)-height_field(px+1,pz),2.0,height_field(px,pz-1)-height_field(px,pz+1)).normalized())
+			var tangent=Vector3(2.0,height_field(px+1,pz)-height_field(px-1,pz),0).normalized()
 			tangents.append_array(PackedFloat32Array([tangent.x,tangent.y,tangent.z,1.0]))
 			uvs.append(Vector2(px,pz)/3)
 	for j in range(n-1):
@@ -149,7 +174,7 @@ func make_river()->void:
 		for v in [a,b,c,b,d,c]:st.add_vertex(v)
 	st.generate_normals()
 	var m=ShaderMaterial.new()
-	m.shader=preload("res://water.gdshader")
+	m.shader=preload("res://steppe_water.gdshader")
 	var node=MeshInstance3D.new()
 	node.mesh=st.commit()
 	node.material_override=m
@@ -316,14 +341,21 @@ func step(dt:float,throttle:float,turn:float,boost:bool=false)->void:
 	update_herd(dt)
 	var old=mount.position
 	var wet=ground(old.x,old.z)<.24
-	var target=0.0 if throttle<0 else (4.0 if throttle==0 else (15.0 if boost and stamina>0 else 10.8))
+	var target=0.0 if throttle<0 else (4.0 if throttle==0 else (15.0 if boost and stamina>0 else [1.8,4.8,10.8][gait_mode]))
+	var rain_wet=weather_mode==2
+	terrain_label="ГОЛЫН ГАРЦ" if wet else ("НОЙТОН ХӨРС" if rain_wet else "ХЭЭРИЙН ХӨРС")
 	if wet:target=minf(target,5.6)
+	elif rain_wet:target=minf(target,12.6)
+	if stamina<15.0 and throttle>0:target=minf(target,8.5+stamina*.14)
 	var ahead=old+Vector3(-sin(heading),0,-cos(heading))*2.5
 	var slope=clampf((ground(ahead.x,ahead.z)-ground(old.x,old.z))/2.5,-.35,.35)
 	target=0.0 if throttle<0 else clampf(target-slope*2.5,0,15)
-	velocity=move_toward(velocity,target,dt*(2.4 if target>velocity else 5.0))
-	stamina=clampf(stamina+dt*(-8.0 if boost and throttle>0 else 3.0),0,100)
-	heading-=turn*dt*lerpf(1.25,.55,clampf(velocity/15,0,1))
+	velocity=move_toward(velocity,target,dt*(1.6 if wet else (1.9 if rain_wet else 2.4)) if target>velocity else dt*(3.4 if rain_wet else 5.0))
+	stamina=clampf(stamina+dt*(-8.0-maxf(slope,0)*5.0 if boost and throttle>0 else (1.1 if velocity>7 else 4.0)),0,100)
+	var grip=.68 if wet else (.78 if rain_wet else 1.0)
+	var desired_turn=turn*lerpf(1.25,.55,clampf(velocity/15,0,1))*grip
+	turn_rate=move_toward(turn_rate,desired_turn,dt*3.2)
+	heading-=turn_rate*dt
 	var direction=Vector3(-sin(heading),0,-cos(heading))
 	var next=old+direction*velocity*dt
 	next.x=clampf(next.x,-LIMIT+4,LIMIT-4)
@@ -356,9 +388,13 @@ func step(dt:float,throttle:float,turn:float,boost:bool=false)->void:
 	next.y=ground(next.x,next.z)+.12+air
 	mount.position=next
 	mount.rotation.y=heading
-	mount.set_ground_pose(slope,Vector3(cos(heading),0,-sin(heading)).dot(surface_normal(next.x,next.z)),dt)
+	mount.set_ground_pose(slope,-Vector3(cos(heading),0,-sin(heading)).dot(surface_normal(next.x,next.z)),dt)
 	mount.animate(dt,velocity,air>.01,turn,vertical)
+	if is_instance_valid(surface_fx):mount.position.y+=surface_fx.fit_ground(dt,air)
 	mount.contact_shadow(air)
+	if is_instance_valid(surface_fx):
+		var hit:bool=surface_fx.update(dt,velocity,air)
+		if hit:game.sound.effect("hoof_wet" if wet or rain_wet else "hoof",-13+velocity*.22,0.97)
 	stream_near()
 	for i in range(PLACES.size()):
 		if Vector2(next.x,next.z).distance_to(PLACES[i].pos)<26:
@@ -369,7 +405,7 @@ func step(dt:float,throttle:float,turn:float,boost:bool=false)->void:
 				var cfg=ConfigFile.new()
 				cfg.set_value("world","discovered",discovered)
 				cfg.save("user://exploration_v19.cfg")
-	game.sound.update(dt,velocity,air,3 if wet else 0,velocity>.3)
+	game.sound.update(dt,velocity,air,3 if wet else 0,velocity>.3,true)
 func camera_update(dt:float,instant:bool=false)->void:
 	if not is_instance_valid(mount):return
 	if is_instance_valid(rain):
@@ -386,11 +422,15 @@ func camera_update(dt:float,instant:bool=false)->void:
 		return
 	var distance=[5.5,9.0,13.5][camera_mode]
 	var up=[2.6,4.1,8.4][camera_mode]
-	var back=Vector3(sin(heading),0,cos(heading))
+	if instant:camera_heading=heading
+	else:camera_heading=lerp_angle(camera_heading,heading,1.0-exp(-dt*4.5))
+	var back=Vector3(sin(camera_heading),0,cos(camera_heading))
 	var p=mount.position+back*distance+Vector3.UP*up
 	p.y=maxf(p.y,ground(p.x,p.z)+1.25)
 	game.camera.position=p if instant else game.camera.position.lerp(p,clampf(dt*5.5,0,1))
-	game.camera.look_at(mount.position-back*5+Vector3.UP*1.2)
+	var focus=mount.position-back*5+Vector3.UP*1.2
+	camera_focus=focus if instant else camera_focus.lerp(focus,1.0-exp(-dt*6.0))
+	game.camera.look_at(camera_focus)
 	game.camera.fov=lerpf(game.camera.fov,66+velocity*.23,clampf(dt*4,0,1))
 func apply_sun()->void:
 	game.sun_light.rotation_degrees=Vector3(-16 if evening else -43,-45,0)

@@ -372,9 +372,9 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 	elapsed += delta*(2.0+speed*0.37)
 	# Preserve phase on gait transitions and use stride-relative playback rate.
 	# The source clips are authored rig animation, not motion-capture recordings.
-	var clip:String="Idle" if speed<.65 else ("Walk" if speed<6.2 else ("Trot" if speed<13.0 else "Gallop"))
-	if last_gait=="Walk" and speed>=.65 and speed<6.6:clip="Walk"
-	if last_gait=="Trot" and speed>=5.7 and speed<13.3:clip="Trot"
+	var clip:String="Idle" if speed<.65 else ("Walk" if speed<2.4 else ("Trot" if speed<6.5 else "Gallop"))
+	if last_gait=="Walk" and speed>=.65 and speed<2.7:clip="Walk"
+	if last_gait=="Trot" and speed>=2.1 and speed<6.8:clip="Trot"
 	if airborne:clip="Gallop"
 	if previous_airborne and not airborne:landing_compression=.085
 	previous_airborne=airborne

@@ -4,11 +4,12 @@ New models are parsed at runtime from GLB to avoid cross-version import binaries
 from pathlib import Path
 import struct, hashlib, subprocess, sys
 root=Path(__file__).resolve().parent
-if not (root/'audio'/'score.pcm').exists():
- subprocess.run([sys.executable,str(root/'generate_audio.py')],check=True)
-old=root.parent/'dist'/'Khuleg-Custom-V7.exe'
-out=root.parent/'dist'/'Khuleg-Legends-V20.exe'
-pack=root.parent/'dist'/'Khuleg-Legends-V20.pck'
+# V21 builds on the exact prior standalone package, retaining all its licensed
+# assets and imported resources. Pass the prior EXE as the first argument.
+old=Path(sys.argv[1]) if len(sys.argv)>1 else root.parent/'dist'/'Khuleg-Legends-V20.exe'
+out=root.parent/'dist'/'Khuleg-Realism-V21.exe'
+pack=root.parent/'dist'/'Khuleg-Realism-V21.pck'
+out.parent.mkdir(parents=True,exist_ok=True)
 def align(n):return (n+15)&~15
 with old.open('rb') as f:
  f.seek(-12,2);length=struct.unpack('<Q',f.read(8))[0];assert f.read(4)==b'GDPC'
@@ -21,18 +22,8 @@ with old.open('rb') as f:
   if name.endswith(('.gd.remap','.gdc')) or name=='main.tscn.remap' or name.startswith('.godot/exported/'):continue
   f.seek(start+base+offset);blob=f.read(size);assert hashlib.md5(blob).digest()==digest,name;data[name]=blob
  f.seek(0);exe=bytearray(f.read(start))
-for name in ['race.gd','open_steppe.gd','steppe_hud.gd','open_steppe.gdshader','motion_import.gd','presentation.gd','stable_showroom.gd','showroom_coat.gdshader','horse.gd','race_audio.gd','career_profile.gd','stable_profile.gd','horse_coat.gdshader','contact_shadow.gdshader','meadow.gdshader','water.gdshader','sky.gdshader','land.gdshader','model_scale.gd','deel.gd','derby_hud.gd','main.tscn','logo.png','brand.png','gold_menu.jpg','assets/custom/fallen_log.glb','assets/custom/broken_fence.glb','assets/custom/naadam_banner.glb','assets/custom/mountain.glb','assets/custom/grandstand.glb','assets/custom/shagai.glb']:
+for name in ['race.gd','horse.gd','stable_showroom.gd','open_steppe.gd','steppe_hud.gd','race_audio.gd','ride_surface.gd','hoofprint.gdshader','hoof_ripple.gdshader','steppe_water.gdshader']:
  data[name]=(root/name).read_bytes()
-for path in (root/'assets/custom').glob('horse_variant_*.glb'):
- data['assets/custom/'+path.name]=path.read_bytes()
-data['assets/custom/horse_variants.json']=(root/'assets/custom/horse_variants.json').read_bytes()
-data['assets/custom/river_ford.glb']=(root/'assets/custom/river_ford.glb').read_bytes()
-for path in (root/'assets/custom').glob('scanned_*.glb'):
- data['assets/custom/'+path.name]=path.read_bytes()
-for name in ['rock_ground_diff.jpg','rock_ground_normal.jpg','dirt_diff.jpg','dirt_normal.jpg','path_diff.jpg','path_normal.jpg']:
- data['assets/custom/'+name]=(root/'assets/custom'/name).read_bytes()
-for pcm in (root/'audio').glob('*.pcm'):
- data['audio/'+pcm.name]=pcm.read_bytes()
 # Build format-v2 directory, relative file offsets and per-file digests.
 directory=bytearray();payload=bytearray()
 for name,blob in sorted(data.items()):
