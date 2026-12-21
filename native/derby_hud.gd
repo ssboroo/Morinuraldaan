@@ -16,7 +16,18 @@ var boost_tween:Tween
 var boost_state=false
 var speed_lines:ShaderMaterial
 var boost_intensity:float=0.0
+var split_text:=""
+var split_until:=0.0
+func show_split(quarter:int,seconds:float,best:float)->void:
+	split_until=seconds+4.0
+	split_text="%d%%  ·  %.2f сек"%[quarter*25,seconds]
+	if best>0:
+		var diff:=seconds-best*quarter/4.0
+		split_text+="  ·  Рекордын хэмнэлээс %.2f сек %s"%[absf(diff),"түрүүнд" if diff<0 else "хойно"]
+
 func reset_display()->void:
+	split_until=0.0
+	split_text=""
 	if telemetry_tween:telemetry_tween.kill()
 	display_speed=0
 	display_progress=0
@@ -182,6 +193,7 @@ func _draw()->void:
 	for t in display_markers:draw_circle(Vector2(lerpf(x0,x1,t),76),4,white)
 	draw_circle(Vector2(lerpf(x0,x1,display_progress),76),6,gold)
 	centered("%.2f КМ ҮЛДСЭН  ·  %s"%[maxf(0,remaining/1000),weather_name],w/2,100,12,muted)
+	if elapsed<split_until:centered(split_text,w/2,126,15,white)
 	if not warning.is_empty():centered(warning,w/2,155,19,gold)
 	var c=Vector2(w-138,h-140)
 	centered("%02d"%roundi(display_speed*3.6),c.x,c.y-7,46,white,serif)

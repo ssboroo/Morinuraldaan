@@ -13,12 +13,19 @@ var stable=preload("res://stable_profile.gd").new()
 var starter_claimed:=false
 func load_file(path:String="user://profile_v12.cfg")->void:
 	var cfg:=ConfigFile.new()
-	if cfg.load(path)!=OK:
-		if path=="user://profile_v12.cfg":
-			tokens=80
-			starter_claimed=true
-			save_file(path)
-		return
+	if cfg.load(path)!=OK or not cfg.has_section("profile"):
+		cfg=ConfigFile.new()
+		if cfg.load(path+".bak")==OK and cfg.has_section("profile"):
+			pass
+		elif FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak"):
+			push_warning("Хадгалсан мэдээллийг уншиж чадсангүй")
+			return
+		else:
+			if path=="user://profile_v12.cfg":
+				tokens=80
+				starter_claimed=true
+				save_file(path)
+			return
 	races=clampi(int(cfg.get_value("profile","races",0)),0,1000000)
 	wins=clampi(int(cfg.get_value("profile","wins",0)),0,races)
 	medals=clampi(int(cfg.get_value("profile","medals",0)),0,races)
@@ -52,7 +59,15 @@ func save_file(path:String="user://profile_v12.cfg")->int:
 	for key in ["races","wins","medals","tokens","best","best_rank","total_clears","expedition_stage"]:c.set_value("profile",key,get(key))
 	stable.store(c)
 	c.set_value("stable","starter_claimed",starter_claimed)
-	return c.save(path)
+	var target:=ProjectSettings.globalize_path(path)
+	var temp:=target+".tmp"
+	var err:=c.save(temp)
+	if err!=OK:return err
+	var previous:=ConfigFile.new()
+	if previous.load(target)==OK and previous.has_section("profile"):
+		err=DirAccess.copy_absolute(target,target+".bak")
+		if err!=OK:return err
+	return DirAccess.rename_absolute(temp,target)
 
 
 func achievements()->Array[Dictionary]:

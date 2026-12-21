@@ -294,6 +294,25 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		show_startup()
+	if "--package-test" in OS.get_cmdline_user_args():
+		show_startup(true)
+		var ok:bool=startup.title.texture!=null and startup.studio.texture!=null and startup.flag.texture!=null and startup.buttons.size()==4 and home_bg.texture!=null and sound.sounds.size()==14
+		for key in ["khustai","orkhon","khuvsgul","gobi","khentii","altai","khui"]:
+			var folder:="v25" if key=="khustai" else "v28"
+			if FileAccess.get_file_as_bytes("res://assets/%s/%s_dem.f32"%[folder,key]).size()!=385*385*4:ok=false
+		startup.activate(0)
+		start()
+		toggle_pause()
+		if state!="paused":ok=false
+		toggle_pause()
+		countdown=0
+		speed=10
+		distance=LENGTHS[track]*0.25-0.05
+		race_step(0.016)
+		if state!="race" or game_hud.split_text.is_empty():ok=false
+		print("PACKAGE TEST ",ok," audio=",sound.sounds.size())
+		get_tree().quit(0 if ok else 4)
+		return
 	if "--title-test" in OS.get_cmdline_user_args():
 		show_startup(true)
 		assert(ProjectSettings.get_setting("application/boot_splash/image")=="res://assets/v28/studio_boot.png")
@@ -1416,11 +1435,7 @@ func build_ui()->void:
 	col.add_child(menu_title)
 	var emblem:=TextureRect.new()
 	menu_emblem=emblem
-	var logo_image:=Image.new()
-	if logo_image.load_png_from_buffer(FileAccess.get_file_as_bytes("res://logo.png"))==OK:
-		emblem.texture=ImageTexture.create_from_image(logo_image)
-	elif ResourceLoader.exists("res://logo.png"):
-		emblem.texture=load("res://logo.png")
+	emblem.texture=load("res://logo.png")
 	emblem.custom_minimum_size=Vector2(0,72)
 	emblem.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	emblem.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1622,11 +1637,7 @@ func build_gold_home(root:Control)->void:
 	home_bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	home_bg.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	home_bg.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var bg:=Image.new()
-	if FileAccess.file_exists("res://gold_menu.jpg") and bg.load_jpg_from_buffer(FileAccess.get_file_as_bytes("res://gold_menu.jpg"))==OK:
-		home_bg.texture=ImageTexture.create_from_image(bg)
-	elif ResourceLoader.exists("res://gold_menu.jpg"):
-		home_bg.texture=load("res://gold_menu.jpg")
+	home_bg.texture=load("res://gold_menu.jpg")
 	home.add_child(home_bg)
 	home_bg.hide()
 	var glass=Heritage.glass(.80)
@@ -1634,11 +1645,7 @@ func build_gold_home(root:Control)->void:
 	glass.size=Vector2(470,680)
 	home.add_child(glass)
 	var brand:=TextureRect.new()
-	var img:=Image.new()
-	if img.load_png_from_buffer(FileAccess.get_file_as_bytes("res://brand.png"))==OK:
-		brand.texture=ImageTexture.create_from_image(img)
-	elif ResourceLoader.exists("res://brand.png"):
-		brand.texture=load("res://brand.png")
+	brand.texture=load("res://brand.png")
 	brand.position=Vector2(43,22)
 	brand.size=Vector2(420,215)
 	brand.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -1762,6 +1769,7 @@ func toggle_pause()->void:
 		return
 	if state=="race":
 		state="paused"
+		jump_buffer=0.0
 		notice.text="ТҮР ЗОГССОН"
 		pause_button.text="▶"
 		menu_section="paused"
@@ -1925,7 +1933,20 @@ func position_horses(delta:float,turn:float)->void:
 		if state=="race" and h.global_position.distance_to(player.global_position)<45: h.dynamics.race_ground(h,self,float(h.get_meta("ai_air",0.0)))
 		h.contact_shadow(float(h.get_meta("ai_air",0.0)))
 
+func _notification(what:int)->void:
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and state=="race" and not online:
+		toggle_pause()
+
 func _input(event:InputEvent)->void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_F11:
+		var win=get_window()
+		win.mode=Window.MODE_WINDOWED if win.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN] else Window.MODE_FULLSCREEN
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START and state in ["race","paused"] and not online:
+		toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(startup) and startup.visible:return
 	if is_instance_valid(gameplay_camera) and gameplay_camera.active:gameplay_camera.mouse(event)
 	if state=="explore" and is_instance_valid(exploration):
@@ -2169,7 +2190,8 @@ func race_step(delta:float)->void:
 		var axis:=Input.get_joy_axis(joy[0],JOY_AXIS_LEFT_X)
 		if absf(axis)>0.16:turn=clampf(turn+axis,-1,1)
 		trigger=Input.get_joy_axis(joy[0],JOY_AXIS_TRIGGER_RIGHT)
-	var boost:bool=(Input.is_physical_key_pressed(KEY_SHIFT) or (joy.size()>0 and Input.is_joy_button_pressed(joy[0],JOY_BUTTON_RIGHT_SHOULDER))) and energy>1
+	var braking:=Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S) or (joy.size()>0 and Input.get_joy_axis(joy[0],JOY_AXIS_TRIGGER_LEFT)>.35)
+	var boost:bool=not braking and (Input.is_physical_key_pressed(KEY_SHIFT) or (joy.size()>0 and Input.is_joy_button_pressed(joy[0],JOY_BUTTON_RIGHT_SHOULDER))) and energy>1
 	race_boost=boost
 	race_turn=turn
 	var target:=MAX_SPEED if boost else (13.0 if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W) or trigger>0.35 else 10.0)
@@ -2178,7 +2200,7 @@ func race_step(delta:float)->void:
 	penalty=maxf(0,penalty-delta)
 	if penalty>0:
 		target=minf(target,5.5)
-	if Input.is_physical_key_pressed(KEY_DOWN):
+	if braking:
 		target=4.0
 	var slope:=clampf((height(distance+3)-height(distance))/3.0,-0.25,0.25)
 	target-=slope*2.0
@@ -2217,6 +2239,12 @@ func race_step(delta:float)->void:
 			camera_impact=0.6
 	var old:=distance
 	distance+=speed*delta
+	if not online and speed>0:
+		for quarter in range(1,4):
+			var mark:float=LENGTHS[track]*quarter/4.0
+			if old<mark and distance>=mark:
+				var split:float=clock-(distance-mark)/speed
+				game_hud.show_split(quarter,split,float(profile.best.get(str(track),0)))
 	for o in obstacles:
 		if o.kind=="moving":
 			o.x=sin(clock*1.9+o.d)*5.15
@@ -2308,10 +2336,17 @@ func race_step(delta:float)->void:
 	fuel_bar.value=energy
 	difficulty_hint.text=""
 	game_hud.warning=""
+	var nearest:=45.0
 	for o in obstacles:
-		if o.d>distance+5 and o.d<distance+45 and o.kind in ["rock","moving","log","water"]:
-			game_hud.warning=("ҮСРЭХ" if o.kind=="log" else ("ГОЛЫН ГАРЦ" if o.kind=="water" else "СААД ТОЙР"))+"  —  %d м"%roundi(o.d-distance)
-			break
+		var gap:float=o.d-distance
+		if o.used or gap<=0.8 or gap>=nearest or o.kind not in ["rock","moving","log","water"]:continue
+		var eta:=gap/maxf(speed,1.0)
+		var obstacle_x:float=sin((clock+eta)*1.9+o.d)*5.15 if o.kind=="moving" else o.x
+		if absf(obstacle_x-lateral)>float(o.get("width",0.95))+0.35:continue
+		nearest=gap
+		var hint:="ГОЛЫН ГАРЦ" if o.kind=="water" else ("ҮСРЭХ" if o.kind=="log" else "СААД ТОЙР")
+		if o.kind in ["log","water"] and eta<=0.62 and air<=0.01:hint="ОДОО ҮСЭР!"
+		game_hud.warning="%s  ·  %d м"%[hint,ceili(gap)]
 	record_replay(delta)
 	if distance>=LENGTHS[track]:
 		state="result"
@@ -2336,7 +2371,7 @@ func race_step(delta:float)->void:
 		if not online:
 			var record:bool=profile.finish(track,rank,clock,score,jumps_cleared)
 			var xp:int=profile.stable.record(horse_variant,rank,jumps_cleared)
-			profile.save_file()
+			if profile.save_file()!=OK:profile_text.text+="  ·  ХАДГАЛЖ ЧАДСАНГҮЙ"
 			profile_text.text+="  ·  +%d XP"%xp
 			profile_text.text+="
 +%d ШАГАЙ  ·  НИЙТ %d%s"%[profile.last_reward,profile.tokens,"  ·  ШИНЭ РЕКОРД" if record else ""]
