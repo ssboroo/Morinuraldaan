@@ -9,9 +9,13 @@ permissions:
   contents: read
 jobs:
   windows:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install Godot and export template
         run: |
           G=4.4.1-stable
@@ -22,19 +26,39 @@ jobs:
           curl -fL --retry 3 "$BASE/Godot_v${G}_export_templates.tpz" -o templates.tpz
           mkdir -p ~/.local/share/godot/export_templates/4.4.1.stable
           unzip -j templates.tpz templates/windows_release_x86_64.exe -d ~/.local/share/godot/export_templates/4.4.1.stable
+      - name: Prepare models, sound and terrain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y blender python3-numpy python3-pil
+          bash native/assets_setup.sh
+          /usr/bin/python3 native/generate_audio.py
+          /usr/bin/python3 native/generate_fatigue.py
+          /usr/bin/python3 native/download_v25_dem.py
+          for region in native/assets/v28/*_dem.json; do
+            key=$(basename "$region" _dem.json)
+            /usr/bin/python3 native/download_v28_dem.py "$key" "$(jq .center_lat "$region")" "$(jq .center_lon "$region")"
+          done
+          # Compatibility renderer uses the built-in terrain mesh.
+          rm native/addons/terrain_3d/terrain.gdextension
       - name: Test and export
         run: |
           mkdir -p dist
-          sudo apt-get update -qq
-          sudo apt-get install -y blender
-          bash native/assets_setup.sh
-          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --editor --import --quit
-          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --smoke-test
-          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native -- --jump-test
-          ./Godot_v4.4.1-stable_linux.x86_64 --headless --path native --export-release "Windows Desktop" ../dist/Khuleg.exe
-          file dist/Khuleg.exe
+          engine=./Godot_v4.4.1-stable_linux.x86_64
+          timeout 240 "$engine" --headless --path native --editor --import
+          for test in smoke jump title; do
+            timeout 90 "$engine" --headless --path native -- "--$test-test" 2>&1 | tee "$test.log"
+            if grep -E 'SCRIPT ERROR:|^ERROR:' "$test.log"; then exit 1; fi
+          done
+          timeout 240 "$engine" --headless --path native --export-release "Windows Desktop" ../dist/Khuleg.exe
+          file dist/Khuleg.exe | grep 'PE32+'
+          cp native/ASSET_CREDITS.md dist/
+          cd dist
+          zip -3 Khuleg-Windows-x64.zip Khuleg.exe ASSET_CREDITS.md
+          sha256sum Khuleg-Windows-x64.zip > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Khuleg-Windows-x64
-          path: dist/Khuleg.exe
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS.txt
           if-no-files-found: error

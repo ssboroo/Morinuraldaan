@@ -12,14 +12,9 @@ var splash_time=0.0
 var shown=false
 const ART_SIZE=Vector2(1280,720)
 static func image_file(path:String)->Texture2D:
-	var im=Image.new()
-	if im.load_jpg_from_buffer(FileAccess.get_file_as_bytes(path))!=OK:return null
-	return ImageTexture.create_from_image(im)
+	return load(path) as Texture2D
 static func national_flag()->Texture2D:
-	var im=Image.new()
-	if im.load_svg_from_buffer(FileAccess.get_file_as_bytes("res://assets/v28/mongolia_flag.svg"),.5)!=OK:return null
-	im.generate_mipmaps()
-	return ImageTexture.create_from_image(im)
+	return load("res://assets/v28/mongolia_flag.svg") as Texture2D
 func setup(g:Node,skip_splash:bool=false)->void:
 	game=g
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
