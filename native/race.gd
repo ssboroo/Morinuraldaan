@@ -1048,11 +1048,19 @@ func build_course() -> void:
 				Scale.fit(coin,Vector3(curve(td)+tx,height(td)+0.38,-td),Vector3(0.12,0.18,0.24))
 			else:
 				var token:=TorusMesh.new()
-				token.inner_radius=0.13
+				token.inner_radius=0.155
 				token.outer_radius=0.27
 				coin=mesh_node(course,token,Vector3(curve(td)+tx,height(td)+0.65,-td),mat(Color("#eab951"),0.27))
 			set_model_range(coin,65.0)
-			coin.rotation.x=0.0
+			if not shagai:
+				coin.rotation.x=PI*.5
+				var center=Label3D.new()
+				center.text="✦"
+				center.font_size=72
+				center.pixel_size=.004
+				center.rotation.x=-PI*.5
+				center.modulate=Color("#f7c366")
+				coin.add_child(center)
 			obstacles.append({"d":td,"x":tx,"kind":"coin","node":coin,"used":false,"width":0.78})
 	for o in obstacles:
 		if o.kind not in ["rock","moving","log"]:continue
@@ -1270,12 +1278,34 @@ func real_log(p:Vector3,broken:bool=false)->Node3D:
 	var holder:=Node3D.new()
 	course.add_child(holder)
 	holder.position=p
-	for i in range(10):
-		var n:=LOG_MODEL.instantiate() as Node3D
-		holder.add_child(n)
-		for child in n.find_children("*","MeshInstance3D",true,false):child.material_override=Details.wood(Color("#603821"))
-		Scale.fit(n,Vector3(-6.57+i*1.46,0,0),Vector3(1.46,0,0),0.0,0)
-		set_model_range(n,150.0)
+	# Full-width hurdle has the same footprint as the jump trigger.
+	var dark_bark=Details.wood(Color("#603821"))
+	var rung=Details.wood(Color("#9b603d"))
+	var rope=Details.wood(Color("#cc9c5f"))
+	for side in [-1,1]:
+		var x=6.5*side
+		var upright=Camp.ring(holder,.109,.085,.41,.93,dark_bark)
+		upright.position.x=x
+		upright.position.z=.195
+		upright.rotation.z=side*.095
+		var tip=Camp.ring(holder,.092,.091,.79,.11,rope)
+		tip.position.x=x-side*.036
+		tip.position.z=.195
+		for i in range(3):
+			var band=Camp.ring(holder,.214,.214,.277,.043,rope)
+			band.position.x=x+.066*(i-1)
+			band.rotation.z=PI*.5
+		if broken:
+			var board=Camp.box(holder,Vector3(side*3.69,.49,0),Vector3(7.16,.17,.125),rung)
+			board.rotation.z=side*.058
+	var log_mesh=Camp.ring(holder,.211,.186,.28,14.6,dark_bark)
+	log_mesh.rotation.z=PI*.5
+	for x in [-5.3,-1.64,2.9,5.77]:
+		var stub=Camp.ring(holder,.089,.066,.418,.26,rung)
+		stub.position.x=x
+		stub.rotation.z=sin(x*9)*.77
+		stub.rotation.x=.39
+	set_model_range(holder,150.)
 	return holder
 
 func build_ger(p:Vector3,_felt:Material,_roof:Material,_bark:Material)->void:
@@ -3004,7 +3034,9 @@ func build_river(d:float,water:Material)->Node3D:
 		Scale.fit(ford,Vector3(curve(d),height(d)-b.size.y*k+0.20,-d),Vector3(19.5,0,0),0,0)
 		set_model_range(ford,180.0)
 	var surface:=PlaneMesh.new()
-	surface.size=Vector2(19.5,4.8)
+	surface.size=Vector2(19.5,6.6)
+	surface.subdivide_width=36
+	surface.subdivide_depth=16
 	mesh_node(group,surface,Vector3(curve(d),height(d)+0.045,-d),water)
 	return group
 

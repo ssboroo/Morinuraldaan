@@ -46,3 +46,6 @@ RAINY.STUDIO boot logo and KHULEG title concept provided by the project owner; c
 
 ## Windows Naadam update
 The five racing profiles use smoothed, grade-limited transects from the attributed V28 elevation tiles. They are adapted courses. The extra riders use the same licensed horses and Mongolian rider as the main field, with an original rigged cap. The starting call and birds are synthesized, without vocal recordings.
+
+## Steppe art pass
+The project retains the attributed imported rigs, animations and texture sources listed above. Coat shading now uses the original painted vertex colors. The Mongolian rider's additional trim, tack fittings, felt ger, canopies, timber hurdles, tree branches, grass clusters and articulated herd animals are procedural geometry made for this project.

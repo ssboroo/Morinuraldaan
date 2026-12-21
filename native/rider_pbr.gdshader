@@ -12,7 +12,10 @@ void fragment(){
 	float brocade=cos(UV.x*420.+sin(UV.y*290.))*cos(UV.y*420.-sin(UV.x*290.));
 	dyed*=1.+brocade*.114*(1.-smoothstep(.001,.003,length(fwidth(UV))));
 	float weave=sin(UV.x*2200.)*sin(UV.y*2100.)*clamp(1.-length(fwidth(UV))*950.,0.,1.);
-	ALBEDO=mix(original,dyed*(1.+weave*.08),cloth*.87);
+	float skin=smoothstep(.08,.36,original.r)*smoothstep(.025,.14,original.r-original.b)*(1.-cloth);
+	vec3 warm=original*mix(vec3(1.),vec3(.85,.72,.64),skin);
+	ALBEDO=mix(warm,dyed*(1.+weave*.08)*.87,cloth*.87);
+	SPECULAR=mix(.29,.18,skin);
 	RIM=cloth*.12;
 	RIM_TINT=.65;
 	vec3 orm=texture(coat_orm,UV).rgb;

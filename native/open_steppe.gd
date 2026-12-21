@@ -48,6 +48,7 @@ var weather_mode:int=0
 var rain:Node3D
 var herd:Array[Dictionary]=[]
 var waypoint:Node3D
+var place_labels:Array[Label3D]=[]
 var photo_mode=false
 var photo_yaw=0.0
 var photo_pitch=.22
@@ -287,7 +288,11 @@ func build_landmarks()->void:
 				var z:float=loc.y+sin(i*TAU/4)*12
 				var n=preload("res://encampment.gd").ger() if ger==preload("res://assets/ger.glb") else ger.instantiate()
 				add_child(n)
-				Scale.fit(n,Vector3(x,ground(x,z),z),Vector3(6.1,0,0),i*.6,0)
+				Scale.fit(n,Vector3(x,ground(x,z)-.21,z),Vector3(6.1,0,0),i*.6,0)
+				# Pack earth beneath the ger on the downhill side.
+				var bank=preload("res://encampment.gd").ring(self,4.1,3.07,ground(x,z)-.69,1.33,game.mat(Color("#605136")))
+				bank.position.x=x
+				bank.position.z=z
 				fixed_blockers.append({"p":Vector2(x,z),"r":2.8})
 				var oc=OccluderInstance3D.new()
 				var box=BoxOccluder3D.new()
@@ -330,6 +335,7 @@ func build_landmarks()->void:
 	for i in range(PLACES.size()):
 		var p:Vector2=PLACES[i].pos
 		var label=Label3D.new()
+		place_labels.append(label)
 		label.text=PLACES[i].label
 		label.font_size=36
 		label.pixel_size=.015
@@ -608,6 +614,7 @@ func interact(save_path:String="user://profile_v12.cfg")->bool:
 func build_waypoint()->void:
 	if is_instance_valid(waypoint):waypoint.queue_free()
 	var target=quest_target()
+	for label in place_labels:label.visible=target.done or label.text!=target.label
 	if target.done:return
 	waypoint=Node3D.new()
 	add_child(waypoint)

@@ -184,8 +184,6 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		seat_height=1.70
 	if unique_horse and horse_variant_meta.has(str(horse_color_index)):
 		seat_height=float(horse_variant_meta[str(horse_color_index)].seat)
-	if variant!=1 and not ResourceLoader.exists("res://assets/custom/saddle.glb"):
-		ball(trunk,Vector3(0,seat_height-0.09,0.12),Vector3(0.52,0.10,0.52),leather)
 	mount=joint(trunk,Vector3(0,seat_height,mount_z))
 	rider=joint(mount,Vector3.ZERO)
 	var rider_scene:PackedScene=load("res://assets/custom/rider.glb") if ResourceLoader.exists("res://assets/custom/rider.glb") else HUMAN
@@ -224,16 +222,30 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		handcraft.position=Vector3(0,-0.54,0.0) if user_horse else Vector3(0,-0.32,0.0)
 	else:
 		# Hand-carved wood bows, leather seat and brass edge welt.
+		ball(saddle,Vector3(0,-.03,0),Vector3(.47,.117,.64),leather)
 		for end in [-1,1]:
 			var z=end*.30
 			var last=Vector3.ZERO
+			var carved=SurfaceTool.new()
+			carved.begin(Mesh.PRIMITIVE_TRIANGLES)
 			for k in range(11):
 				var t=k*PI/10
 				var point=Vector3(.211*cos(t),-.023+.178*sin(t),z+end*.047*sin(t))
 				if k>0:
-					Deel.tube(saddle,last,point,.022,.022,leather)
-					Deel.tube(saddle,last+Vector3.UP*.022,point+Vector3.UP*.022,.005,.005,gold)
+					var base_a=Vector3(last.x,-.056,z)
+					var base_b=Vector3(point.x,-.056,z)
+					var inset=Vector3(0,0,-end*.045)
+					for v in [last,point,base_a,base_a,point,base_b,point+inset,last+inset,base_a+inset,point+inset,base_a+inset,base_b+inset,last,last+inset,point,point,last+inset,point+inset]:
+						carved.add_vertex(v)
+					Deel.tube(saddle,last,point,.011,.011,gold)
+					if k%2 and k<10:
+						Deel.sphere(saddle,point+Vector3(0,-.042,end*.005),Vector3(.012,.012,.012),gold)
 				last=point
+			carved.generate_normals()
+			var bow=leather.duplicate() as StandardMaterial3D
+			bow.cull_mode=BaseMaterial3D.CULL_DISABLED
+			bow.albedo_color=Color("#572911")
+			Deel.part(saddle,carved.commit(),Vector3.ZERO,bow)
 		for side in [-1,1]:
 			var surf:=SurfaceTool.new()
 			surf.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -303,7 +315,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	if variant!=1 and not user_horse:
 		for side in range(2):
 			for piece in range(3):
-				var strap=Deel.tube(trunk,Vector3.ZERO,Vector3.UP,.014,.014,reins_material)
+				var strap=Deel.tube(trunk,Vector3.ZERO,Vector3.UP,.010,.010,reins_material)
 				headgear.append(strap)
 			var brass=Deel.sphere(trunk,Vector3.ZERO,Vector3(.044,.057,.057),gold)
 			fittings.append(brass)
@@ -324,7 +336,9 @@ func update_reins()->void:
 		jaw=horse_skeleton.find_bone("Head")
 	if jaw<0:
 		return
-	var muzzle:=horse_skeleton.to_global(horse_skeleton.get_bone_global_pose(jaw).origin)
+	var jaw_pose:=trunk.global_transform.affine_inverse()*horse_skeleton.global_transform*horse_skeleton.get_bone_global_pose(jaw)
+	var face:=jaw_pose.basis.orthonormalized()*Basis(Vector3.UP,PI)
+	var size:float=[1.,1.,.91,1.02][mini(horse_color_index,3)]
 	for i in range(2):
 		var side:float=-1.0 if i==0 else 1.0
 		var hand:=human_skeleton.find_bone("Hand_L" if i==0 else "Hand_R")
@@ -332,15 +346,15 @@ func update_reins()->void:
 			continue
 		var a:=trunk.to_local(human_skeleton.to_global(human_skeleton.get_bone_global_pose(hand).origin))
 		if not rider.visible:a=mount.position+Vector3(side*0.14,-0.10,-0.22)
-		var b:=trunk.to_local(muzzle)+ (Vector3(side*0.12,-0.16,-0.13) if user_horse else Vector3(side*.102,-.294,-.381))
+		var b:=jaw_pose.origin+Vector3(side*.12,-.16,-.13) if user_horse else jaw_pose.origin+face*Vector3(side*.087,-.294,-.294)*size
 		if headgear.size()==6:
 			var crown=horse_skeleton.find_bone("Head")
 			if crown>=0:
 				var poll=trunk.to_local(horse_skeleton.to_global(horse_skeleton.get_bone_global_pose(crown).origin))
-				var high=poll+Vector3(side*.116,.024,-.032)
-				var low=b+Vector3(side*.006,.018,.0)
-				var mid=low.lerp(high,.68)+Vector3(side*.038,-.025,.012)
-				var front=b+Vector3(-side*.102,.069,-.084)
+				var high=poll+face*Vector3(side*.105,.018,-.06)*size
+				var low=b+face*Vector3(side*.005,.012,.0)*size
+				var mid=low.lerp(high,.75)+face*Vector3(side*.032,-.025,.022)*size
+				var front=b+face*Vector3(-side*.087,.054,-.056)*size
 				var pts=[high,mid,low,front]
 				for k in range(3):
 					var band=headgear[3*i+k]
@@ -349,6 +363,7 @@ func update_reins()->void:
 					band.quaternion=Quaternion(Vector3.UP,diff.normalized())
 					band.scale.y=diff.length()
 				fittings[i].position=mid
+				fittings[i].scale=Vector3.ONE*.044
 		var middle:=(a+b)*0.5+Vector3(0,-0.048,0)
 		for j in range(2):
 			var start:=a if j==0 else middle
