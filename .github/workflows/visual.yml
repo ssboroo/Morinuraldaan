@@ -1,0 +1,57 @@
+name: Check mounted rider and terrain
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/visual.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Godot and export template
+        run: |
+          G=4.4.1-stable
+          BASE=https://github.com/godotengine/godot-builds/releases/download/$G
+          curl -fL --retry 3 "$BASE/Godot_v${G}_linux.x86_64.zip" -o editor.zip
+          unzip editor.zip
+          chmod +x Godot_v${G}_linux.x86_64
+      - name: Prepare models, sound and terrain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri blender python3-numpy python3-pil
+          bash native/assets_setup.sh
+          /usr/bin/python3 native/generate_audio.py
+          /usr/bin/python3 native/generate_fatigue.py
+          /usr/bin/python3 native/download_v25_dem.py
+          for region in native/assets/v28/*_dem.json; do
+            key=$(basename "$region" _dem.json)
+            /usr/bin/python3 native/download_v28_dem.py "$key" "$(jq .center_lat "$region")" "$(jq .center_lon "$region")"
+          done
+          # Compatibility renderer uses the built-in terrain mesh.
+          rm native/addons/terrain_3d/terrain.gdextension
+      - name: Test and export
+        run: |
+          mkdir -p dist
+          engine=./Godot_v4.4.1-stable_linux.x86_64
+          timeout 240 "$engine" --headless --path native --editor --import
+          cp .github/render.gd native/render.gd
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 240 xvfb-run -a "$engine" --path native --resolution 960x540 --script render.gd -- --review 2>&1 | tee render.log
+          for frame in native/rider.jpg native/road.jpg; do
+            echo "$frame"
+            base64 -w 4096 "$frame"
+            echo
+          done
+          if grep -E 'SCRIPT ERROR:|SHADER ERROR:' render.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game-frames
+          path: |
+            native/rider.jpg
+            native/road.jpg
