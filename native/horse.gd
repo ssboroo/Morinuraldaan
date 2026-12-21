@@ -300,7 +300,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		strap.material_override=leather
 		trunk.add_child(strap)
 		stirrup_leathers.append(strap)
-	if variant!=1:
+	if variant!=1 and not user_horse:
 		for side in range(2):
 			for piece in range(3):
 				var strap=Deel.tube(trunk,Vector3.ZERO,Vector3.UP,.014,.014,reins_material)
@@ -332,15 +332,15 @@ func update_reins()->void:
 			continue
 		var a:=trunk.to_local(human_skeleton.to_global(human_skeleton.get_bone_global_pose(hand).origin))
 		if not rider.visible:a=mount.position+Vector3(side*0.14,-0.10,-0.22)
-		var b:=trunk.to_local(muzzle)+ (Vector3(side*0.12,-0.16,-0.13) if user_horse else Vector3(side*0.13,-0.06,-0.14))
+		var b:=trunk.to_local(muzzle)+ (Vector3(side*0.12,-0.16,-0.13) if user_horse else Vector3(side*.102,-.294,-.381))
 		if headgear.size()==6:
 			var crown=horse_skeleton.find_bone("Head")
 			if crown>=0:
 				var poll=trunk.to_local(horse_skeleton.to_global(horse_skeleton.get_bone_global_pose(crown).origin))
-				var high=poll+Vector3(side*.118,.008,0)
+				var high=poll+Vector3(side*.116,.024,-.032)
 				var low=b+Vector3(side*.006,.018,.0)
-				var mid=low.lerp(high,.64)+Vector3(side*.022,.012,0)
-				var front=b+Vector3(-side*.13,.088,-.108)
+				var mid=low.lerp(high,.68)+Vector3(side*.038,-.025,.012)
+				var front=b+Vector3(-side*.102,.069,-.084)
 				var pts=[high,mid,low,front]
 				for k in range(3):
 					var band=headgear[3*i+k]
@@ -366,6 +366,7 @@ static func finish_surface(source:StandardMaterial3D,tint:Color)->Material:
 		m.set_shader_parameter("coat_tex",source.albedo_texture)
 		m.set_shader_parameter("coat_normal",source.normal_texture)
 		m.set_shader_parameter("dye",tint)
+		m.set_shader_parameter("painted",source.vertex_color_use_as_albedo)
 		return m
 	var surface=source.duplicate() as StandardMaterial3D
 	# Shoes, bits and dark leather retain their own pigments.
@@ -400,7 +401,6 @@ func refine_horse_material(n:Node)->void:
 					shader.set_shader_parameter("coat_normal",original.normal_texture)
 					shader.set_shader_parameter("variant_tint",1.0 if roster_index>=5 else 0.0)
 					shader.set_shader_parameter("dye",coat)
-					shader.set_shader_parameter("light_mane",1.0 if horse_color_index==3 else 0.0)
 					n.set_surface_override_material(i,shader)
 					dynamic_coat_materials.append(shader)
 				else:

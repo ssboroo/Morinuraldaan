@@ -3,7 +3,7 @@ render_mode diffuse_burley,specular_schlick_ggx;
 uniform sampler2D coat_tex:source_color,filter_linear_mipmap_anisotropic;
 uniform sampler2D coat_normal:hint_normal,filter_linear_mipmap_anisotropic;
 uniform vec4 dye:source_color=vec4(.6,.25,.1,1.);
-uniform float light_mane=0.;
+uniform bool painted=false;
 uniform float effort=0.;
 uniform float breath=0.;
 uniform float variant_tint=0.;
@@ -18,11 +18,16 @@ void fragment(){
 	vec3 src=texture(coat_tex,UV).rgb;
 	float luma=dot(src,vec3(.299,.587,.114));
 	// Preserve muzzle, white markings and the shading of the imported coat.
-	float shade=.39+.66*smoothstep(.01,.92,luma);
-	vec3 base=dye.rgb*shade;
-	base=mix(base,src,.26)*vec3(.78,.73,.70);
-	float socks=1.-smoothstep(.27,.79,local_y);
-	base*=1.-.47*socks;
+	float shade=.36+.69*smoothstep(.01,.92,luma);
+	// Vertex paint carries the dark muzzle, tendons, dapples and leg markings.
+	vec3 pigment=painted ? COLOR.rgb : vec3(1.);
+	float peak=max(pigment.r,max(pigment.g,pigment.b));
+	float tone=pow(max(.001,peak),.34);
+	vec3 base=mix(dye.rgb,vec3(.08,.034,.018),.06)*shade;
+	base*=mix(vec3(.16),vec3(.87,.82,.8),tone);
+	base*=mix(vec3(1.),pigment/max(.001,peak),.34);
+	float socks=1.-smoothstep(.28,.72,local_y);
+	base=mix(base,base*.26+vec3(.013,.011,.01),socks*.91);
 	float hair=sin(UV.x*1470.+sin(UV.y*470.)*2.1+UV.y*717.);
 	float detail=1.-smoothstep(.00045,.0024,length(fwidth(UV)));
 	ALBEDO=base*(1.+.046*hair*detail)*(1.-.10*effort);

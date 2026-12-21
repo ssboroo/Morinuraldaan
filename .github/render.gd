@@ -32,7 +32,15 @@ func capture():
 				var mat=m.mesh.surface_get_material(j)
 				if mat is StandardMaterial3D and mat.resource_name=="Coat":
 					var surface=m.get_active_material(j)
-					print("DYE ",index," ",surface.get_shader_parameter("dye")," ",mat.uv1_scale," ",mat.vertex_color_use_as_albedo," ",mat.albedo_texture.get_image().get_pixel(30,30))
+					var cols=m.mesh.surface_get_arrays(j)[Mesh.ARRAY_COLOR]
+					if cols:
+						var total=Color(0.,0.,0.,0.)
+						for c in cols:total+=c
+						print("PAINT ",index," ",total/float(cols.size())," ",m.mesh.get_aabb())
+		if sk:
+			for k in range(sk.get_bone_count()):
+				if "Head" in sk.get_bone_name(k) or "Jaw" in sk.get_bone_name(k) or "Nose" in sk.get_bone_name(k):
+					print("AXIS ",index," ",sk.get_bone_name(k)," ",h.trunk.global_transform.affine_inverse()*sk.global_transform*sk.get_bone_global_pose(k))
 	for key in ["rider","road","portrait","field","variants"]:
 		g.distance=36 if key!="road" else 53
 		g.speed=10
