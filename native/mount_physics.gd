@@ -78,7 +78,7 @@ func race_ground(h:Node3D,game:Node,air:float)->void:
 	var sk:Skeleton3D=h.horse_skeleton
 	for id in race_hoof_offsets:
 		var p=sk.to_global(sk.get_bone_global_pose(id).origin)
-		var target_y=game.height(-p.z)+.12+race_hoof_offsets[id]
+		var target_y=game.road_height(-p.z,p.x-game.curve(-p.z))+.12+race_hoof_offsets[id]
 		var diff=target_y-p.y
 		if absf(diff)<.006 or absf(diff)>.16:continue
 		var cannon=sk.get_bone_parent(id)

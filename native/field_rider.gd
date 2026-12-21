@@ -1,65 +1,83 @@
 extends Node3D
-# A single draw batch per additional racer. Geometry is shared across the field.
-static var sphere:SphereMesh
-var batch:MultiMesh
+# Share the imported meshes and textures, but keep animation clocks independent.
+const Horse=preload("res://horse.gd")
+var horse_anim:AnimationPlayer
+var mounted_anim:AnimationPlayer
+var rider:Node3D
 var phase:=0.0
 var tick:=0.0
-func part(i:int,p:Vector3,s:Vector3,angle:float=0.0)->void:
-	batch.set_instance_transform(i,Transform3D(Basis(Vector3.RIGHT,angle)*Basis.from_scale(s),p))
-func build(coat:Color,shirt:Color,number:int,_variant:int)->void:
-	phase=number*2.4
-	if not sphere:
-		sphere=SphereMesh.new()
-		sphere.radius=1
-		sphere.height=2
-		sphere.radial_segments=8
-		sphere.rings=4
-		var mat=StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo=true
-		mat.roughness=.86
-		sphere.material=mat
-	batch=MultiMesh.new()
-	batch.transform_format=MultiMesh.TRANSFORM_3D
-	batch.use_colors=true
-	batch.mesh=sphere
-	batch.instance_count=20
-	batch.custom_aabb=AABB(Vector3(-1,-.4,-2),Vector3(2,3.5,4))
-	var view=MultiMeshInstance3D.new()
-	view.multimesh=batch
-	add_child(view)
-	for i in range(20):
-		var c=coat
-		if i in [3,4,5,9,11,13,15,16,17]:c=coat.darkened(.58)
-		if i in [6,18,19]:c=shirt
-		if i==7:c=Color("#c98d61")
-		batch.set_instance_color(i,c)
-	part(0,Vector3(0,1,0),Vector3(.34,.39,.86))
-	part(1,Vector3(0,1.33,-.68),Vector3(.21,.54,.27),-.68)
-	part(2,Vector3(0,1.62,-1.05),Vector3(.16,.18,.33),-.44)
-	part(3,Vector3(0,1.44,-.61),Vector3(.14,.47,.135),-.68)
-	part(4,Vector3(0,1.34,0),Vector3(.35,.10,.4))
-	part(5,Vector3(0,.77,.9),Vector3(.09,.45,.10),-.4)
-	for side in [-1,1]:
-		part(16 if side<0 else 17,Vector3(side*.32,1.12,0),Vector3(.08,.33,.1),.28)
-		part(18 if side<0 else 19,Vector3(side*.16,1.59,-.34),Vector3(.07,.075,.3),-.42)
-	animate(.1,0,false,0)
-func animate(dt:float,speed:float,airborne:bool,_turn:float,_vertical:float=0)->void:
+var saddle:=1.5
+var ride_clip:=""
+var tint:Color
+var interval:=.033
+var horse_clip:=""
+func prepare(node:Node,human:bool)->void:
+	if node is AnimationPlayer:
+		node.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		if human:
+			mounted_anim=node
+			for key in node.get_animation_list():
+				if "Gallop" in key:ride_clip=key
+		else:horse_anim=node
+	if node is MeshInstance3D and node.mesh:
+		node.lod_bias=.22
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if human:
+			for i in range(node.mesh.get_surface_count()):
+				var source=node.mesh.surface_get_material(i)
+				if source is StandardMaterial3D and source.albedo_texture:
+					var mat=ShaderMaterial.new()
+					mat.shader=preload("res://rider_pbr.gdshader")
+					mat.set_shader_parameter("coat_tex",source.albedo_texture)
+					mat.set_shader_parameter("coat_normal",source.normal_texture)
+					mat.set_shader_parameter("coat_orm",source.roughness_texture)
+					mat.set_shader_parameter("rider_color",tint)
+					node.set_surface_override_material(i,mat)
+	for c in node.get_children():prepare(c,human)
+func build(_coat:Color,shirt:Color,number:int,_variant:int)->void:
+	tint=shirt
+	phase=fmod(float(number)*.618,1.0)
+	var index=number%4
+	var horse=Horse.HORSES[index].instantiate()
+	add_child(horse)
+	horse.rotation.y=PI
+	horse.scale=Vector3.ONE*.90
+	prepare(horse,false)
+	rider=Horse.HUMAN.instantiate()
+	add_child(rider)
+	rider.rotation.y=PI
+	rider.scale=Vector3.ONE*.94
+	saddle=[1.53,1.55,1.43,1.57][index]
+	rider.position=Vector3(0,saddle-.8554,.2)
+	prepare(rider,true)
+	if mounted_anim and not ride_clip.is_empty():mounted_anim.play(ride_clip)
+	var shadow=MeshInstance3D.new()
+	shadow.mesh=PlaneMesh.new()
+	shadow.mesh.size=Vector2(1.32,2.22)
+	var material=ShaderMaterial.new()
+	material.shader=preload("res://contact_shadow.gdshader")
+	shadow.material_override=material
+	shadow.position.y=-.075
+	shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(shadow)
+	tick=phase*.04
+	animate(.04,0,false,0)
+func animate(dt:float,speed:float,airborne:bool,turn:float,_vertical:float=0)->void:
 	tick+=dt
-	if tick<.032:return
-	phase+=tick*speed*1.18
+	if tick<interval:return
+	phase=fmod(phase+tick*(speed/6.6 if speed>0 else .3),1.0)
 	tick=0
-	var k=clampf(speed/8,0,1)
-	var bob=sin(phase)*.05*k
-	part(6,Vector3(0,1.62+bob,-.13),Vector3(.19,.32,.16),-.46)
-	part(7,Vector3(0,1.98+bob,-.31),Vector3(.13,.16,.14))
-	for i in range(4):
-		var front=i<2
-		var hip=Vector3(.19 if i%2 else -.19,.92,-.51 if front else .51)
-		var swing=phase+(0.0 if front else PI)+float(i%2)*.85
-		var a=(-.95 if front else .85) if airborne else sin(swing)*.72*k
-		var b=a+(.95 if front else -.65)*maxf(0,cos(swing))*k
-		var knee=hip+Vector3(0,-.45,0).rotated(Vector3.RIGHT,a)
-		part(8+i*2,(hip+knee)*.5,Vector3(.105,.29,.125),a)
-		part(9+i*2,knee+Vector3(0,-.23,0).rotated(Vector3.RIGHT,b),Vector3(.064,.245,.069),b)
+	if horse_anim:
+		var key="Gallop" if speed>6 or airborne else ("Trot" if speed>1 else "Idle")
+		if not horse_anim.has_animation(key):key="Gallop"
+		if horse_anim.has_animation(key):
+			if key!=horse_clip:
+				horse_anim.play(key)
+				horse_clip=key
+			horse_anim.seek(phase*horse_anim.current_animation_length,true)
+	if mounted_anim and not ride_clip.is_empty():
+		mounted_anim.seek(fmod(phase+.12,1.0)*mounted_anim.current_animation_length,true)
+	rider.position.y=saddle-.8554+sin(phase*TAU)*.044*clampf(speed/10,0,1)
+	rider.rotation.z=turn*.085
 func contact_shadow(_air:float)->void:
 	pass

@@ -93,6 +93,36 @@ for vert in mesh.data.vertices:
         if value>0.00001:groups[name].add([vert.index],value/total,'REPLACE')
 mesh.parent=rig
 mod=mesh.modifiers.new("Mounted skin","ARMATURE");mod.object=rig
+# A tailored toortsog with eight stitched panels and a red crown knot.
+top=[v.co for v in mesh.data.vertices if v.co.z>1.724]
+cx=sum(v.x for v in top)/len(top)
+cy=sum(v.y for v in top)/len(top)
+verts=[]; faces=[]; cloth=[]
+rings=[(1.711,.112),(1.723,.117),(1.754,.119),(1.762,.119),(1.80,.097),(1.834,.052),(1.843,.017),(1.852,.023),(1.874,.016),(1.88,.001)]
+for j,(z,r) in enumerate(rings):
+    for i in range(64):
+        a=math.tau*i/64
+        verts.append((cx+r*math.cos(a),cy+r*1.09*math.sin(a),z))
+        if j:
+            k=(j-1)*64+i
+            n=(j-1)*64+(i+1)%64
+            faces.append((k,n,n+64,k+64))
+            cloth.append(2 if j>=7 else 1 if j in (1,3) or (j>3 and i%8==0) else 0)
+cap=bpy.data.meshes.new("Toortsog")
+cap.from_pydata(verts,[],faces)
+for name,rgb in [("Indigo silk",(.018,.037,.095)),("Gold braid",(.86,.44,.08)),("Red knot",(.72,.028,.015))]:
+    fabric=bpy.data.materials.new(name)
+    fabric.diffuse_color=(*rgb,1)
+    fabric.metallic=.38 if name=="Gold braid" else 0
+    cap.materials.append(fabric)
+for face,idx in zip(cap.polygons,cloth):
+    face.material_index=idx
+    face.use_smooth=True
+hat=bpy.data.objects.new("Naadam_Toortsog",cap)
+bpy.context.collection.objects.link(hat)
+hat.parent=rig
+hat.vertex_groups.new(name="Head").add(list(range(len(verts))),1,'REPLACE')
+hat.modifiers.new("Head skin","ARMATURE").object=rig
 # Set pose direction in armature coordinates; preserve each bone's rest length.
 def orient(name,direction):
     bpy.context.view_layer.update()

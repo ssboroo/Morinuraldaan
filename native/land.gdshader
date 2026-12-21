@@ -30,7 +30,10 @@ void fragment(){
 		float center=9.0*sin(d*0.007)+4.0*sin(d*0.021)+1.8*sin(d*0.044);
 		float across=world.x-center;
 		float worn=smoothstep(0.10,0.80,abs(sin(across*1.4+noise(world.xz*0.35)*0.75)));
-		surf*=mix(0.81,1.08,worn);
+		float lane=abs(across-.38*sin(d*.081));
+		float rut=(1.-smoothstep(.15,.89,abs(lane-2.4)))*(.6+.4*sin(d*.23));
+		surf*=mix(0.81,1.08,worn)*(1.-rut*(.22+.22*wetness));
+		surf=mix(surf,surf*vec3(.62,.71,.53),smoothstep(5.85,7.35,abs(across)+.42*broad));
 	}
 	float mask=smoothstep(.15,.78,broad)*detail_mix;
 	surf=mix(surf,texture(detail_texture,world.xz/2.2).rgb*base_color.rgb,mask);

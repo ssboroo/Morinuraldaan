@@ -226,8 +226,29 @@ func ball(parent:Node3D,p:Vector3,size:Vector3,m:Material) -> MeshInstance3D:
 
 func curve(d:float) -> float:
 	return 9.0*sin(d*0.007)+4.0*sin(d*0.021)+1.8*sin(d*0.044)
+var course_profile:=PackedFloat32Array()
+const REGIONS=["khui","gobi","altai","khentii","orkhon"]
+# Sample the elevation of a central transect, smooth and cap the grade for racing.
+func prepare_elevation()->void:
+	var raw=FileAccess.get_file_as_bytes("res://assets/v28/%s_dem.f32"%REGIONS[track]).to_float32_array()
+	course_profile.clear()
+	if raw.size()!=385*385:return
+	var base:=0.0
+	for j in range(385):
+		var row=clampi(j,2,382)
+		var value:float=(raw[(row-2)*385+192]+2*raw[(row-1)*385+192]+3*raw[row*385+192]+2*raw[(row+1)*385+192]+raw[(row+2)*385+192])/9.0
+		if j==0:base=value
+		var last:float=0 if j==0 else course_profile[j-1]
+		var limit:float=LENGTHS[track]*.103/384
+		course_profile.append(clampf((value-base)*[.58,.72,.18,.46,.5][track],last-limit,last+limit))
+
 func height(d:float) -> float:
-	return 1.4*sin(d*0.012)+0.65*sin(d*0.035)+0.24*sin(d*0.075)
+	var terrain:=0.0
+	if course_profile.size()==385:
+		var u:float=clampf(d/LENGTHS[track]*384,0,384)
+		var j=mini(383,int(u))
+		terrain=lerpf(course_profile[j],course_profile[j+1],u-j)
+	return terrain+1.4*sin(d*0.012)+0.65*sin(d*0.035)+0.24*sin(d*0.075)
 
 func _ready() -> void:
 	profile.load_file()
@@ -314,13 +335,20 @@ func _ready() -> void:
 		if price_for(farm,child)!=0:
 			get_tree().quit(6)
 			return
+		for region_index in range(5):
+			track=region_index
+			prepare_elevation()
+			if course_profile.size()!=385 or not is_finite(height(300)):
+				get_tree().quit(8)
+				return
+		track=0
 		for count in [50,100]:
 			field_size=count
 			start()
 			countdown=0
 			for step in range(420):race_step(.02)
 			print("FIELD TEST ",rivals.size()+1," riders, last d=",rivals.back().get_meta("d"))
-			if rivals.size()!=count-1 or result_rows().size()!=count or float(rivals.back().get_meta("d"))<1 or game_hud.racers!=count:
+			if course_profile.size()!=385 or not rivals.back().horse_anim or not rivals.back().mounted_anim or rivals.back().ride_clip.is_empty() or rivals.size()!=count-1 or result_rows().size()!=count or float(rivals.back().get_meta("d"))<1 or game_hud.racers!=count:
 				get_tree().quit(7)
 				return
 		get_tree().quit()
@@ -816,7 +844,15 @@ func _ready() -> void:
 		address.text="127.0.0.1"
 		join_online()
 
+func rut(x:float,d:float)->float:
+	var lane:=absf(x-.38*sin(d*.081))
+	return (1.0-smoothstep(.15,.89,absf(lane-2.4)))*(.6+.4*sin(d*.23))
+func road_height(d:float,x:float)->float:
+	var camber:float=.055*cos(x*.39)+.028*sin(d*.57+x*1.4)
+	return height(d)+camber-.068*rut(x,d)
+
 func build_course() -> void:
+	prepare_elevation()
 	if is_instance_valid(course):
 		remove_child(course)
 		course.queue_free()
@@ -870,12 +906,17 @@ func build_course() -> void:
 					st.set_uv(Vector2(v.x,v.z)/2.0)
 					st.add_vertex(v)
 			if river_factor((a+b)*0.5)>0.25:continue
-			var c1:=curve(a)
-			var c2:=curve(b)
-			for v in [Vector3(c1-7.4,h_a+0.11,-a),Vector3(c2-7.4,h_b+0.11,-b),Vector3(c1+7.4,h_a+0.11,-a),Vector3(c1+7.4,h_a+0.11,-a),Vector3(c2-7.4,h_b+0.11,-b),Vector3(c2+7.4,h_b+0.11,-b)]:
-				rt.set_uv(Vector2(v.x,v.z)/2.0)
-				rt.add_vertex(v)
-				road_count+=1
+			for k in range(24):
+				var x0:float=-7.4+k*14.8/24
+				var x1:float=-7.4+(k+1)*14.8/24
+				var p0=Vector3(curve(a)+x0,road_height(a,x0)+.12,-a)
+				var p1=Vector3(curve(b)+x0,road_height(b,x0)+.12,-b)
+				var p2=Vector3(curve(a)+x1,road_height(a,x1)+.12,-a)
+				var p3=Vector3(curve(b)+x1,road_height(b,x1)+.12,-b)
+				for v in [p0,p1,p2,p2,p1,p3]:
+					rt.set_uv(Vector2(v.x,v.z)/2.0)
+					rt.add_vertex(v)
+					road_count+=1
 		st.index()
 		st.generate_normals()
 		st.generate_tangents()
@@ -1967,9 +2008,9 @@ func place_camera(delta:float,instant:bool=false)->void:
 		camera.fov=58
 
 func position_horses(delta:float,turn:float)->void:
-	player.position=Vector3(curve(distance)+lateral,height(distance)+0.12+air,-distance)
+	player.position=Vector3(curve(distance)+lateral,road_height(distance,lateral)+0.12+air,-distance)
 	player.rotation.y=-atan2(curve(distance+2)-curve(distance),2.0)-turn*0.13
-	player.set_ground_pose((height(distance+1)-height(distance-1))/2.0,0,delta)
+	player.set_ground_pose((road_height(distance+1,lateral)-road_height(distance-1,lateral))*.5,road_height(distance,lateral+.5)-road_height(distance,lateral-.5),delta)
 	player.animate(delta,speed,air>0,turn,vert)
 	if state=="race":player.dynamics.race_ground(player,self,air)
 	player.contact_shadow(air)
@@ -1977,11 +2018,13 @@ func position_horses(delta:float,turn:float)->void:
 		h.visible=state!="menu"
 		var d:float=h.get_meta("d")
 		var x:float=h.get_meta("x")
-		h.position=Vector3(curve(d)+x,height(d)+0.12+float(h.get_meta("ai_air",0.0)),-d)
+		h.position=Vector3(curve(d)+x,road_height(d,x)+0.12+float(h.get_meta("ai_air",0.0)),-d)
 		h.rotation.y=-atan2(curve(d+2)-curve(d),2.0)
 		if h is FieldRider:
 			h.visible=state!="menu" and absf(d-distance)<165
-			if h.visible:h.animate(delta,float(h.get_meta("current_v")),float(h.get_meta("ai_air"))>.01,0)
+			h.interval=.033 if absf(d-distance)<24 else (.067 if absf(d-distance)<65 else .125)
+			h.rotation.x=atan((height(d+1)-height(d-1))*.5)
+			if h.visible:h.animate(delta,float(h.get_meta("current_v")),float(h.get_meta("ai_air"))>.01,float(h.get_meta("ai_turn",0)))
 			continue
 		h.set_ground_pose((height(d+1)-height(d-1))/2.0,0,delta)
 		h.animate(delta,float(h.get_meta("current_v",0.0)) if state=="race" else 0.0,float(h.get_meta("ai_air",0.0))>0.01,float(h.get_meta("ai_turn",0.0)),float(h.get_meta("ai_vert",0.0)))
@@ -2189,6 +2232,8 @@ func rival_step(h:Node3D,dt:float)->void:
 			if not crowded_lanes.has(cell+Vector2i(side,1)):turn=side*.5
 		crowded_lanes[cell]=true
 	var target:float=float(h.get_meta("v"))+sin(clock*0.65+x)*0.7
+	target-=(height(d+3)-height(d))*3
+	if y<=.01:target-=rut(x,d)*(1.7 if track==3 else .65)
 	if stun>0:
 		target=minf(target,5.5)
 	v=move_toward(v,minf(target,MAX_SPEED),dt*2.3)
@@ -2267,7 +2312,9 @@ func race_step(delta:float)->void:
 	if braking:
 		target=4.0
 	var slope:=clampf((height(distance+3)-height(distance))/3.0,-0.25,0.25)
-	target-=slope*2.0
+	target-=slope*9.0
+	var drag:=rut(lateral,distance) if air<=.01 else 0.0
+	target-=drag*(1.7 if track==3 else .65)
 	var upgrades:Dictionary=profile.stable.horse(horse_variant)
 	var accel_bonus:=0.0 if online else float(upgrades.levels[0])*0.12
 	speed=move_toward(speed,minf(target,MAX_SPEED),delta*(2.2+accel_bonus if target>speed else 3.8))
@@ -2275,7 +2322,7 @@ func race_step(delta:float)->void:
 	var endurance:=0.0 if online else float(upgrades.levels[1])*0.55+float(upgrades.equipped[0])*0.65+(0.7 if horse_variant==2 else 0.0)
 	energy=clampf(energy+delta*(-10.0+endurance if boost else 2.0+endurance*0.42),0,100)
 	var handling:=0.0 if online else float(upgrades.levels[3])*0.35+float(upgrades.equipped[1])*0.55+(0.8 if horse_variant==3 else 0.0)
-	strafe_velocity=move_toward(strafe_velocity,turn*(2.5+speed*0.10),delta*((9.0 if track!=3 else 6.5)+handling))
+	strafe_velocity=move_toward(strafe_velocity,turn*(2.5+speed*0.10),delta*((9.0 if track!=3 else 6.5)+handling)*(1.0-drag*.29))
 	lateral=clampf(lateral+strafe_velocity*delta,-7,7)
 	if absf(lateral)>6.6:
 		speed*=1-delta
@@ -2608,7 +2655,7 @@ func _receive_snapshot(id:int,round_id:int,d:float,x:float,j:float,v:float,finis
 		var h:=Horse.new()
 		course.add_child(h)
 		h.build(HORSE_COATS[clampi(variant,0,29)],RIDER_COLORS[clampi(character,0,3)],id%99,clampi(variant,0,29))
-		h.position=Vector3(curve(d)+x,height(d)+j+0.12,-d)
+		h.position=Vector3(curve(d)+x,road_height(d,x)+j+0.12,-d)
 		remote_horses[id]=h
 	remote_snapshots[id]={"d":d,"x":x,"j":j,"v":v,"finished":finished,"variant":variant}
 
@@ -2619,7 +2666,7 @@ func update_remote(delta:float)->void:
 		var p:Dictionary=remote_snapshots[id]
 		var h:Node3D=remote_horses[id]
 		var d:float=p.d
-		var dest:=Vector3(curve(d)+float(p.x),height(d)+float(p.j)+0.12,-d)
+		var dest:=Vector3(curve(d)+float(p.x),road_height(d,float(p.x))+float(p.j)+0.12,-d)
 		h.position=h.position.lerp(dest,clampf(delta*15.0,0,1))
 		h.rotation.y=-atan2(curve(d+2)-curve(d),2)
 		h.animate(delta,float(p.v),float(p.j)>0,0.0)

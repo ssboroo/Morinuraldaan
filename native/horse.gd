@@ -234,6 +234,8 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 				var c0:=Vector3(x1,-tt*0.43,-0.39+0.06*tt)
 				var d:=Vector3(x1,-tt*0.43,0.39-0.06*tt)
 				for v in [a,c0,b,b,c0,d]:
+					var u:float=-v.y/.43
+					surf.set_uv(Vector2(.5+v.z/(.78-.12*u),u))
 					surf.add_vertex(v)
 			surf.generate_normals()
 			var panel_mesh:=MeshInstance3D.new()
@@ -347,7 +349,7 @@ func recolor_rider(n:Node,c:Color)->void:
 	if n is MeshInstance3D and n.mesh:
 		for i in range(n.mesh.get_surface_count()):
 			var original:Material=n.mesh.surface_get_material(i)
-			if original is StandardMaterial3D:
+			if original is StandardMaterial3D and original.albedo_texture:
 				var m:=ShaderMaterial.new()
 				m.shader=preload("res://rider_pbr.gdshader")
 				m.set_shader_parameter("coat_tex",original.albedo_texture)

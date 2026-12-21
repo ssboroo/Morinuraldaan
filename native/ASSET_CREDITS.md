@@ -43,3 +43,6 @@ Terrain Tiles (Mapzen), https://registry.opendata.aws/terrain-tiles/ ; SRTM data
 
 ## V28 title identity
 RAINY.STUDIO boot logo and KHULEG title concept provided by the project owner; concept cleaned of inaccurate flag art. Accurate national SVG: https://commons.wikimedia.org/wiki/File:Flag_of_Mongolia.svg (public domain national symbol), rendered separately at the title and on cloth meshes at race gates. No generated national-emblem artwork used.
+
+## Windows Naadam update
+The five racing profiles use smoothed, grade-limited transects from the attributed V28 elevation tiles. They are adapted courses. The extra riders use the same licensed horses and Mongolian rider as the main field, with an original rigged cap. The starting call and birds are synthesized, without vocal recordings.
