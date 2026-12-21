@@ -70,9 +70,9 @@ func update(dt:float,speed:float,steer:float,boost:bool,impact:float,style:int)-
 	rotation.y=lerp_angle(rotation.y,target.global_rotation.y+yaw_offset,1-exp(-dt*9))
 	pivot.rotation.x=pitch
 	var ratio=clampf(speed/15.0,0,1)
-	view.fov=lerpf(view.fov,lerpf(70,92,smoothstep(0,1,ratio)),1-exp(-dt*5))
-	arm.spring_length=lerpf(arm.spring_length,[5.6,7.6,3.8][style]+ratio*.7,1-exp(-dt*4))
-	roll=lerpf(roll,-steer*deg_to_rad(3.3),1-exp(-dt*6))
+	view.fov=lerpf(view.fov,lerpf(56,71,smoothstep(0,1,ratio)),1-exp(-dt*5))
+	arm.spring_length=lerpf(arm.spring_length,[5.25,7.6,3.55][style]+ratio*.39,1-exp(-dt*4))
+	roll=lerpf(roll,-steer*deg_to_rad(1.9),1-exp(-dt*6))
 	if boost and not was_boost:shake=.75
 	was_boost=boost
 	shake=maxf(shake,impact*.45)

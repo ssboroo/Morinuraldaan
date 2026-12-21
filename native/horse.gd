@@ -211,7 +211,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	recolor_rider(human,shirt)
 	# Thin draped saddle textile with curving profile, gold border,
 	# straps and antiqued brass ornaments.
-	var saddle:=joint(mount,Vector3(0,-0.17,0))
+	var saddle:=joint(mount,Vector3(0,-0.15,0))
 	if ResourceLoader.exists("res://assets/custom/saddle.glb"):
 		var saddle_scene:PackedScene=load("res://assets/custom/saddle.glb")
 		var handcraft:Node3D=saddle_scene.instantiate()
@@ -221,6 +221,17 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		handcraft.scale=Vector3.ONE*0.49
 		handcraft.position=Vector3(0,-0.54,0.0) if user_horse else Vector3(0,-0.32,0.0)
 	else:
+		# Hand-carved wood bows, leather seat and brass edge welt.
+		for end in [-1,1]:
+			var z=end*.30
+			var last=Vector3.ZERO
+			for k in range(11):
+				var t=k*PI/10
+				var point=Vector3(.245*cos(t),.035+.215*sin(t),z+end*.047*sin(t))
+				if k>0:
+					Deel.tube(saddle,last,point,.034,.034,leather)
+					Deel.tube(saddle,last+Vector3.UP*.033,point+Vector3.UP*.033,.006,.006,gold)
+				last=point
 		for side in [-1,1]:
 			var surf:=SurfaceTool.new()
 			surf.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -257,8 +268,8 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	reins_material=mat(Color("#55341f"),0.75)
 	for i in range(4):
 		var m:=CylinderMesh.new()
-		m.top_radius=0.013
-		m.bottom_radius=0.013
+		m.top_radius=0.008
+		m.bottom_radius=0.008
 		m.height=1
 		m.radial_segments=7
 		var strip:=MeshInstance3D.new()
@@ -289,10 +300,11 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		stirrup_leathers.append(strap)
 	var bib := Label3D.new()
 	bib.text=str(number)
-	bib.font_size=52
-	bib.pixel_size=0.004
+	bib.font_size=48
+	bib.outline_size=4
+	bib.pixel_size=0.0031
 	bib.position=Vector3(0,0.31,0.18)
-	bib.modulate=Color.WHITE
+	bib.modulate=Color("#f6dea0")
 	rider.add_child(bib)
 
 func update_reins()->void:
@@ -321,12 +333,42 @@ func update_reins()->void:
 			strap.quaternion=Quaternion(Vector3.UP,(finish-start).normalized())
 			strap.scale=Vector3(1,maxf(0.01,start.distance_to(finish)),1)
 
+static func finish_surface(source:StandardMaterial3D,tint:Color)->Material:
+	var key=source.resource_name.to_lower()
+	if key=="coat" and source.albedo_texture:
+		var m=ShaderMaterial.new()
+		m.shader=preload("res://horse_coat.gdshader")
+		m.set_shader_parameter("coat_tex",source.albedo_texture)
+		m.set_shader_parameter("coat_normal",source.normal_texture)
+		m.set_shader_parameter("dye",tint)
+		return m
+	var surface=source.duplicate() as StandardMaterial3D
+	# Shoes, bits and dark leather retain their own pigments.
+	if key=="hair":
+		surface.roughness=.56
+		surface.rim_enabled=true
+		surface.rim=.21
+		surface.rim_tint=.6
+	elif "eye" in key:
+		surface.roughness=.13
+		surface.metallic_specular=.62
+	elif key in ["hoof","sole"]:
+		surface.roughness=.75
+	elif key in ["steel","shoe"]:
+		surface.metallic=.72
+		surface.roughness=.37
+	return surface
+
 func refine_horse_material(n:Node)->void:
 	if n is MeshInstance3D and n.mesh:
 		for i in range(n.mesh.get_surface_count()):
 			var original:Material=n.mesh.surface_get_material(i)
 			if original is StandardMaterial3D:
-				if user_horse and (not unique_horse or roster_index>=5) and original.albedo_texture:
+				if not user_horse:
+					var finish=finish_surface(original,coat)
+					n.set_surface_override_material(i,finish)
+					if finish is ShaderMaterial:dynamic_coat_materials.append(finish)
+				elif (not unique_horse or roster_index>=5) and original.albedo_texture:
 					var shader:=ShaderMaterial.new()
 					shader.shader=preload("res://horse_coat.gdshader")
 					shader.set_shader_parameter("coat_tex",original.albedo_texture)
@@ -339,7 +381,7 @@ func refine_horse_material(n:Node)->void:
 				else:
 					var m:=original.duplicate() as StandardMaterial3D
 					m.metallic=0.0
-					m.albedo_color=Color(1.38,1.23,1.13,1)
+					m.albedo_color=original.albedo_color
 					m.rim_enabled=true
 					m.rim=.36
 					m.rim_tint=.45

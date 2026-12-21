@@ -29,15 +29,24 @@ void fragment(){
 		float d=-world.z;
 		float center=9.0*sin(d*0.007)+4.0*sin(d*0.021)+1.8*sin(d*0.044);
 		float across=world.x-center;
-		float worn=smoothstep(0.10,0.80,abs(sin(across*1.4+noise(world.xz*0.35)*0.75)));
+		float worn=noise(vec2(across*2.6,d*.19))*.5+.5*noise(vec2(across*5.,d*.7));
+		float scatter=noise(world.xz*2.3);
+		float bank=smoothstep(5.3,7.2,abs(across)+scatter*.7-.36);
+		float grass=smoothstep(6.55,7.25,abs(across)+broad*.6+scatter*.37-.46);
+		surf=mix(surf,texture(detail_texture,uv*1.7).rgb*base_color.rgb,.25*worn);
 		float lane=abs(across-.38*sin(d*.081));
 		float rut=(1.-smoothstep(.15,.89,abs(lane-2.4)))*(.6+.4*sin(d*.23));
-		surf*=mix(0.81,1.08,worn)*(1.-rut*(.22+.22*wetness));
+		surf*=mix(.72,1.24,worn)*(1.-rut*(.21+.44*wetness));
+		surf*=1.-.25*bank;
+		surf=mix(surf,vec3(.14,.135,.036)*(.7+.6*scatter),grass*.82);
 		surf=mix(surf,surf*vec3(.62,.71,.53),smoothstep(5.85,7.35,abs(across)+.42*broad));
 	}
 	if(!road_mode){
 		float patch=noise(world.xz*.035)*.65+noise(world.xz*.19)*.35;
-		surf*=mix(vec3(.50,.63,.47),vec3(1.06,.98,.84),smoothstep(.22,.78,patch));
+		float band=noise(world.xz*.064)+.15*noise(world.xz*.67);
+		vec3 meadow=mix(vec3(.31,.41,.18),vec3(.86,.76,.37),smoothstep(.20,.88,patch));
+		surf*=mix(meadow,vec3(.96,.95,.73),smoothstep(.41,.97,band));
+		surf*=.80+.32*noise(world.xz*.023);
 	}
 	float mask=smoothstep(.15,.78,broad)*detail_mix;
 	surf=mix(surf,texture(detail_texture,world.xz/2.2).rgb*base_color.rgb,mask);
@@ -46,6 +55,6 @@ void fragment(){
 	ROUGHNESS=mix(0.90,0.42,wetness);
 	if(use_normal){
 		NORMAL_MAP=mix(texture(normal_texture,uv).rgb,texture(detail_normal,world.xz/2.2).rgb,mask);
-		NORMAL_MAP_DEPTH=0.65;
+		NORMAL_MAP_DEPTH=mix(.78,.09,smoothstep(12.,75.,length(VERTEX)));
 	}
 }

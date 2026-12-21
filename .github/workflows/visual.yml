@@ -37,13 +37,13 @@ jobs:
           done
           # Compatibility renderer uses the built-in terrain mesh.
           rm native/addons/terrain_3d/terrain.gdextension
-      - name: Test and export
+      - name: Render and inspect all mounted rigs
         run: |
           mkdir -p dist
           engine=./Godot_v4.4.1-stable_linux.x86_64
           timeout 240 "$engine" --headless --path native --editor --import
           cp .github/render.gd native/render.gd
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 240 xvfb-run -a "$engine" --path native --audio-driver Dummy --resolution 1152x648 --script render.gd -- --review 2>&1 | tee render.log
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 400 xvfb-run -a "$engine" --path native --audio-driver Dummy --resolution 1152x648 --script render.gd -- --review 2>&1 | tee render.log
           for frame in native/{rider,road,field,camp,portrait,variants}.jpg; do
             echo "$frame"
             base64 -w 4096 "$frame"

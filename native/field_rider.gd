@@ -9,6 +9,7 @@ var tick:=0.0
 var saddle:=1.5
 var ride_clip:=""
 var tint:Color
+var coat_color:Color
 var interval:=.033
 var horse_clip:=""
 func prepare(node:Node,human:bool)->void:
@@ -22,6 +23,10 @@ func prepare(node:Node,human:bool)->void:
 	if node is MeshInstance3D and node.mesh:
 		node.lod_bias=.22
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not human:
+			for i in range(node.mesh.get_surface_count()):
+				var part=node.mesh.surface_get_material(i)
+				if part is StandardMaterial3D:node.set_surface_override_material(i,Horse.finish_surface(part,coat_color))
 		if human:
 			for i in range(node.mesh.get_surface_count()):
 				var source=node.mesh.surface_get_material(i)
@@ -36,6 +41,7 @@ func prepare(node:Node,human:bool)->void:
 	for c in node.get_children():prepare(c,human)
 func build(_coat:Color,shirt:Color,number:int,_variant:int)->void:
 	tint=shirt
+	coat_color=_coat
 	phase=fmod(float(number)*.618,1.0)
 	var index=number%4
 	var horse=Horse.HORSES[index].instantiate()

@@ -12,6 +12,7 @@ void vertex(){
 void fragment(){
 	vec3 base=mix(green.rgb*0.63,green.rgb*1.2,clamp(blade_height*2.4,0.0,1.0));
 	ALBEDO=base*COLOR.rgb;
+	NORMAL=normalize(mat3(VIEW_MATRIX)*vec3(0.,1.,0.)*.72+NORMAL*.28);
 	ROUGHNESS=0.84;
-	BACKLIGHT=vec3(0.16,0.12,0.025);
+	BACKLIGHT=vec3(0.069,0.05,0.009);
 }

@@ -1,5 +1,6 @@
 extends Node3D
 ## Bounded 1.536 km square open steppe. Terrain is indexed; nearby vegetation streams in deterministic cells.
+const Details=preload("res://steppe_details.gd")
 const Horse=preload("res://horse.gd")
 const Scale=preload("res://model_scale.gd")
 const HUD=preload("res://steppe_hud.gd")
@@ -98,7 +99,10 @@ func setup(g:Node)->void:
 	terrain_material.set_shader_parameter("meadow",preload("res://assets/meadow-grass.jpg"))
 	terrain_material.set_shader_parameter("meadow_normal",preload("res://assets/meadow-normal.jpg"))
 	for pair in [["stone","rock_ground_diff.jpg"],["stone_normal","rock_ground_normal.jpg"],["soil","dirt_diff.jpg"],["soil_normal","dirt_normal.jpg"]]:
-		terrain_material.set_shader_parameter(pair[0],game.external_texture(pair[1]))
+		var tex=game.external_texture(pair[1])
+		if not tex:
+			tex={"stone":preload("res://assets/gravel-road.jpg"),"stone_normal":preload("res://assets/gravel-road-normal.jpg"),"soil":preload("res://assets/dirt.jpg"),"soil_normal":preload("res://assets/dirt-normal.jpg")}[pair[0]]
+		terrain_material.set_shader_parameter(pair[0],tex)
 	if RenderingServer.get_current_rendering_method()=="forward_plus" or "--v25-native-test" in OS.get_cmdline_user_args():
 		native_terrain=NativeTerrain.build(self)
 	if not is_instance_valid(native_terrain):
@@ -255,7 +259,16 @@ func build_horizon()->void:
 			game.set_model_range(m,1250.0)
 func cache_mesh(name:String)->void:
 	var scene:PackedScene=game.custom_scene(name)
-	if not scene:return
+	if not scene:
+		if name=="scanned_rock":scene=preload("res://assets/rock/rock_07_1k.gltf")
+		elif name=="scanned_grass":
+			var blades=Details.grass()
+			var meadow=ShaderMaterial.new()
+			meadow.shader=preload("res://meadow.gdshader")
+			meadow.set_shader_parameter("green",Color("#97a150") if region!=3 else Color("#c4915c"))
+			decor_assets[name]={"mesh":blades,"mat":meadow,"bounds":blades.get_aabb(),"native":true}
+			return
+		else:return
 	var src=scene.instantiate()
 	var meshes=src.find_children("*","MeshInstance3D",true,false)
 	if not meshes.is_empty():
@@ -266,6 +279,7 @@ func build_landmarks()->void:
 	var ger:PackedScene=game.custom_scene("ger")
 	if not ger:ger=preload("res://assets/ger.glb")
 	var rock:PackedScene=game.custom_scene("scanned_rock")
+	if not rock:rock=preload("res://assets/rock/rock_07_1k.gltf")
 	if ger:
 		for loc in [PLACES[0].pos,PLACES[5].pos]:
 			for i in range(4):
@@ -356,7 +370,7 @@ func make_decor(c:Vector2i)->void:
 		var a:Dictionary=decor_assets[name]
 		var rock=name=="scanned_rock"
 		var transforms:Array[Transform3D]=[]
-		var count=20 if rock else int([85,180,320][game.quality_mode]*(.12 if region==3 else (.5 if region==5 else 1.0)))
+		var count=7 if rock else int([450,1100,1850][game.quality_mode]*(.12 if region==3 else (.5 if region==5 else 1.0)))
 		for i in range(count):
 			var p=Vector3(rng.randf_range(0,DECOR_CELL),0,rng.randf_range(0,DECOR_CELL))
 			var wx=p.x+n.position.x
@@ -394,10 +408,7 @@ func make_decor(c:Vector2i)->void:
 		if absf(wx-river_x(wz))<23 or absf(wz-28*sin(wx*.007))<9:continue
 		if absf(wx+125)<5 and wz>=-45 and wz<=65:continue
 		p.y=ground(wx,wz)
-		var tree=game.PINE_MODEL.instantiate()
-		n.add_child(tree)
-		Scale.fit(tree,p,Vector3(0,rng.randf_range(4.5,8.5),0),rng.randf_range(0,TAU))
-		game.set_model_range(tree,190.0)
+		Details.tree(n,p,rng.randf_range(5.2,11.2),rng.randf_range(0,TAU))
 		blockers[c].append({"p":Vector2(wx,wz),"r":.58})
 func nearest_place()->Dictionary:
 	var near={"label":"","distance":INF}
@@ -532,7 +543,7 @@ func camera_update(dt:float,instant:bool=false)->void:
 	game.camera.look_at(camera_focus)
 	game.camera.fov=lerpf(game.camera.fov,66+velocity*.23,clampf(dt*4,0,1))
 func apply_sun()->void:
-	game.sun_light.rotation_degrees=Vector3(-16 if evening else -43,-45,0)
+	game.sun_light.rotation_degrees=Vector3(-16 if evening else -34,114,0)
 	game.sun_light.light_color=Color("#ffc184") if evening else Color("#fff1d8")
 	game.sun_light.light_energy=.83 if evening else .93
 	game.sky_env.ambient_light_color=Color("#dcc5aa") if evening else Color("#d1e6f1")
@@ -636,6 +647,7 @@ func build_herd()->void:
 		add_child(h)
 		h.build(game.HORSE_COATS[(i+1)%5],game.RIDER_COLORS[i%4],i+1,(i+1)%5)
 		h.rider.hide()
+		h.mount.hide()
 		if is_instance_valid(h.saddle_visual):h.saddle_visual.hide()
 		for piece in h.reins+h.stirrups+h.stirrup_leathers:piece.hide()
 		h.position=Vector3(center.x,ground(center.x,center.y)+.12,center.y)
