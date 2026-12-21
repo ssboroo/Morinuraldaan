@@ -1,25 +1,33 @@
-# ХҮЛЭГ · The Steppe Run
-Монгол ахуйтай, хурдан хэмнэлтэй оригинал arcade морин уралдааны жижиг тоглоом.
+# ХҮЛЭГ · Windows x64
 
-## Ажиллуулах
-`index.html` файлыг Chrome, Edge эсвэл Firefox-оор шууд нээнэ. Интернет, сервер, нэмэлт сан шаардлагагүй.
+**[Windows хувилбар татах](https://github.com/ssboroo/Morinuraldaan/releases/latest/download/Khuleg-Windows-x64.zip)** · [Хувилбарууд ба SHA-256](https://github.com/ssboroo/Morinuraldaan/releases) · [Алдаа мэдээлэх](https://github.com/ssboroo/Morinuraldaan/issues)
 
-- 3 зам: Тал хээр, Алтан говь, Хөвсгөл
-- 5 өрсөлдөгч, эрч хүч, шагай, саад, үсрэлт, байр, бариа
-- ← → жолоодох, ↑ хурд нэмэх, ↓ сааруулах, Space үсрэх, Shift эрч хүч ашиглах, Esc түр зогсоох
-- Гар утасны мэдрэгчтэй удирдлага
-- Процедур дүрслэл бүхий хөнгөн перспектив 3D төрлийн Canvas график, локал шилдэг хугацаа
+ZIP файлыг бүрэн задлаад `Khuleg.exe`-г нээнэ. Суулгах шаардлагагүй. EXE нь дижитал гарын үсэггүй. PowerShell дээр `Get-FileHash .\Khuleg-Windows-x64.zip` ажиллуулж, гарсан утгыг тухайн хувилбарын `SHA256SUMS.txt` файлтай тулгаж болно.
 
-Энэ нь анхны тоглож болох хувилбар. Бүх дүрслэл, зам, код нь оригинал бөгөөд өөр тоглоомын файлыг ашиглаагүй.
+## Уралдаан
 
-## Native 3D Edition (Windows)
-Godot 4.4.1 төсөл `native/` хавтаст бий. Бүрэн 3D camera, гэрэл сүүдэр, процедурын анатомитой морь, хөдөлгөөнт үе мөч, унаач, тоос, 3 орчин, 5 өрсөлдөгчтэй. Бүх mesh болон material нь кодоор үүсдэг; гадны asset, сетвер шаардахгүй.
+| Үйлдэл | Гар | Тоглоомын удирдлага |
+| --- | --- | --- |
+| Жолоодох | A / D эсвэл ← / → | Зүүн хөшүүрэг |
+| Хурд нэмэх | W эсвэл ↑ | RT |
+| Сааруулах | S эсвэл ↓ | LT |
+| Эрч нэмэх | Shift | RB |
+| Үсрэх | Space эсвэл J | A |
+| Түр зогсоох | Esc | Start |
+| Камер солих | V | |
+| Бүтэн дэлгэц | F11 | |
 
-- [Windows build / Actions](https://github.com/ssboroo/Morinuraldaan/actions/workflows/windows.yml): хамгийн сүүлийн амжилттай build-ийн Artifacts хэсгээс Khuleg-Windows-x64 татна.
-- Windows x64 portable executable; задлан Khuleg.exe ажиллуулна.
-- Godot 4.4.1 редактороор `native/project.godot` нээж хөгжүүлнэ.
-- Headless smoke test: `godot --headless --path native -- --smoke-test`.
-- Загвар нь процедурын stylized 3D; сканнердсан фотободит морь биш.
+Ганцаарчилсан уралдаанд замын 25%, 50%, 75% дээр хувийн рекордын дундаж хэмнэлээс хэдэн секундээр түрүүлж эсвэл хоцорч байгааг харуулна. Цонх солиход уралдаан түр зогсоно. Тал нутгаар аялахдаа F6-аар бүс, F7-гоор улирал, B-ээр цаг агаар, N-ээр өдөр шөнийг солино.
+
+## Windows багц
+
+[GitHub Actions](.github/workflows/windows.yml) нь Godot 4.4.1 ашиглан загвар, дуу, газрын өндрийн өгөгдлийг бэлтгэж, Windows x64 EXE үүсгэнэ. Windows runner дээр ZIP-ийн SHA-256 дүнг тулгаад тоглоомыг дэлгэцгүй горимд ажиллуулж шалгана. Энэ багц газрын гадаргууг хөдөлгүүрийн өөрийн торон загвараар дүрсэлнэ. Terrain3D DLL шаардахгүй.
+
+[Ашигласан бүтээлийн эх сурвалж](native/ASSET_CREDITS.md) · [Удирдлагын заавар](native/WINDOWS.txt)
+
+## Хөгжүүлэлтийн түүх
+
+Доорх тэмдэглэл нь өмнөх туршилтын хувилбаруудыг тайлбарлана. Зарим нэмэлт загвар, тусдаа багцын заавар одоогийн Windows хувилбарт хамаарахгүй.
 
 ## V3 — Wild Steppe / Hard + Online
 - Real imported rigged race horse (119k triangles, six animation clips), textured terrain, HDR sky, natural 3D ridges.
