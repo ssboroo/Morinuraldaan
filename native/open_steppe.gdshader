@@ -23,12 +23,12 @@ void fragment(){
 	float trail=1.0-smoothstep(1.8,4.3,abs(world.z-28.0*sin(world.x*.007)));
 	float rock=clamp(smoothstep(.08,.31,slope)*.8+smoothstep(.7,.96,broad)*.48,0.0,1.0);
 	float dirt=max(bank,trail*.80);
-	vec3 grass=texture(meadow,uv/2.7).rgb*mix(.8,1.15,broad);
+	vec3 grass=texture(meadow,uv/2.7).rgb*mix(vec3(.27,.33,.12),vec3(.56,.59,.31),smoothstep(.16,.83,broad));
 	vec3 land=mix(grass,texture(stone,uv/3.0).rgb,rock);
 	ALBEDO=mix(land,texture(soil,uv/2.8).rgb,dirt);
 	ALBEDO*=mix(.73,1.0,smoothstep(-.5,1.3,world.y));
 	NORMAL_MAP=mix(mix(texture(meadow_normal,uv/2.7).rgb,texture(stone_normal,uv/3.0).rgb,rock),texture(soil_normal,uv/2.8).rgb,dirt);
-	NORMAL_MAP_DEPTH=.72;
+	NORMAL_MAP_DEPTH=mix(.66,.06,smoothstep(10.,74.,length(VERTEX)));
 	ALBEDO=mix(ALBEDO,texture(soil,uv/3.0).rgb*vec3(1.25,1.12,.82),desert*.9);
 	ALBEDO=mix(ALBEDO,vec3(.84,.9,.94),snow*smoothstep(.2,.8,broad)*(1.0-bank));
 	ALBEDO*=region_tint.rgb*mix(1.0,.70,rain_wetness);

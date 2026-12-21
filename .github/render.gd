@@ -26,11 +26,13 @@ func capture():
 	for index in range(4):
 		var h=g.rivals[index]
 		var sk=h.horse_skeleton
-		if sk:print("MODEL ",index," ",Array(range(sk.get_bone_count())).map(func(i):return sk.get_bone_name(i)))
+		if sk:print("RIG ",index," ",sk.get_bone_count())
 		for m in h.visual.find_children("*","MeshInstance3D",true,false):
 			for j in range(m.mesh.get_surface_count()):
 				var mat=m.mesh.surface_get_material(j)
-				if mat is StandardMaterial3D:print("COAT ",index," ",m.name," ",mat.resource_name," ",mat.albedo_texture," ",mat.normal_texture," ",mat.albedo_color)
+				if mat is StandardMaterial3D and mat.resource_name=="Coat":
+					var surface=m.get_active_material(j)
+					print("DYE ",index," ",surface.get_shader_parameter("dye")," ",mat.uv1_scale," ",mat.vertex_color_use_as_albedo," ",mat.albedo_texture.get_image().get_pixel(30,30))
 	for key in ["rider","road","portrait","field","variants"]:
 		g.distance=36 if key!="road" else 53
 		g.speed=10

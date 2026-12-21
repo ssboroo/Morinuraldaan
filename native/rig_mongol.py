@@ -123,6 +123,72 @@ bpy.context.collection.objects.link(hat)
 hat.parent=rig
 hat.vertex_groups.new(name="Head").add(list(range(len(verts))),1,'REPLACE')
 hat.modifiers.new("Head skin","ARMATURE").object=rig
+# Project the edging and fasteners onto the scanned deel before posing.
+from mathutils.bvhtree import BVHTree
+surface=BVHTree.FromPolygons([v.co.copy() for v in mesh.data.vertices],
+                           [list(p.vertices) for p in mesh.data.polygons])
+trim=[]; panels=[]; links=[]; palette=[]
+def point(x,z):
+    p,_,face,_=surface.ray_cast(Vector((x,-.54,z)),Vector((0,1,0)),1.1)
+    if p is None:return None
+    ids=mesh.data.polygons[face].vertices
+    v=min((mesh.data.vertices[k] for k in ids),key=lambda v:(v.co-p).length)
+    return p+Vector((0,-.005,0)),[(mesh.vertex_groups[g.group].name,g.weight) for g in v.groups]
+def strand(points,radius,index):
+    last=None
+    for sample in points:
+        if sample is None:
+            last=None
+            continue
+        p,weights=sample
+        start=len(trim)
+        for j in range(8):
+            angle=j*math.pi/4
+            trim.append(p+Vector((radius*math.cos(angle),radius*math.sin(angle),0)))
+            links.append(weights)
+            if last is not None:
+                k=(j+1)%8
+                panels.append((last+j,last+k,start+k,start+j))
+                palette.append(index)
+        last=start
+def bead(sample,size,idx):
+    if sample is None:return
+    p,weights=sample
+    start=len(trim)
+    for j in range(7):
+        a=math.pi*(j/6-.5)
+        for k in range(10):
+            b=math.tau*k/10
+            trim.append(p+Vector((math.cos(b)*math.cos(a)*size[0],math.sin(b)*math.cos(a)*size[1],math.sin(a)*size[2])))
+            links.append(weights)
+            if j:
+                n=start+(j-1)*10
+                l=(k+1)%10
+                panels.append((n+k,n+l,n+10+l,n+10+k))
+                palette.append(idx)
+def flap(z):return -.117+.166*mix(z,1.34,1.435)
+for dx,r,idx in [(0,.008,0),(.008,.003,1)]:
+    strand([point(flap(1.066+i*.006)+dx,1.066+i*.006) for i in range(62)],r,idx)
+for z in (1.12,1.222,1.325,1.377):
+    x=flap(z)
+    bead(point(x,z),(.034,.007,.005),1)
+    bead(point(x+.025,z),(.011,.011,.012),1)
+bead(point(0,1.016),(.053,.013,.032),1)
+bead(point(0,1.016),(.035,.019,.021),2)
+if panels:
+    details=bpy.data.meshes.new('Deel braid')
+    details.from_pydata(trim,[],panels)
+    for m in cap.materials:details.materials.append(m)
+    for face,i in zip(details.polygons,palette):
+        face.material_index=i
+        face.use_smooth=True
+    clasp=bpy.data.objects.new("Silk_piping",details)
+    bpy.context.collection.objects.link(clasp)
+    clasp.parent=rig
+    bones={b.name:clasp.vertex_groups.new(name=b.name) for b in armature.bones}
+    for i,weights in enumerate(links):
+        for n,w in weights:bones[n].add([i],w,'REPLACE')
+    clasp.modifiers.new('Costume skin','ARMATURE').object=rig
 # Set pose direction in armature coordinates; preserve each bone's rest length.
 def orient(name,direction):
     bpy.context.view_layer.update()
@@ -137,8 +203,8 @@ def seated(phase=0,active=False):
         pb.rotation_mode='QUATERNION';pb.matrix_basis=Matrix.Identity(4)
     bpy.context.view_layer.update()
     a=math.sin(phase) if active else 0
-    orient("Spine",(0,-.14-.045*a,1))
-    orient("Chest",(0,-.23-.08*a,1))
+    orient("Spine",(0,(-.33 if active else -.14)-.07*a,1))
+    orient("Chest",(0,(-.41 if active else -.23)-.09*a,1))
     orient("Neck",(0,.10,1))
     orient("Head",(0,.14,1))
     for side,sign in [('L',1),('R',-1)]:
@@ -152,7 +218,7 @@ def seated(phase=0,active=False):
 def action(name,active):
     act=bpy.data.actions.new(name)
     rig.animation_data_create();rig.animation_data.action=act
-    for frame in [1,8,15,22,30]:
+    for frame in [1,5,8,12,15,19,22,26,30]:
         bpy.context.scene.frame_set(frame)
         seated(2*math.pi*(frame-1)/29,active)
         for pb in rig.pose.bones:

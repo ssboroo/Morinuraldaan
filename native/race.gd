@@ -1,4 +1,5 @@
 extends Node3D
+const Camp=preload("res://encampment.gd")
 const Details=preload("res://steppe_details.gd")
 const Horse = preload("res://horse.gd")
 const Scale=preload("res://model_scale.gd")
@@ -290,7 +291,7 @@ func _ready() -> void:
 	var bounce=DirectionalLight3D.new()
 	bounce.rotation_degrees=Vector3(-29,-39,0)
 	bounce.light_color=Color("#d1e6ff")
-	bounce.light_energy=.26
+	bounce.light_energy=.17
 	bounce.light_specular=.32
 	bounce.shadow_enabled=false
 	add_child(bounce)
@@ -1185,7 +1186,7 @@ func build_meadow()->void:
 	var mesh:=Details.grass()
 	var material:=ShaderMaterial.new()
 	material.shader=preload("res://meadow.gdshader")
-	material.set_shader_parameter("green",[Color("#9da951"),Color("#cda460"),Color("#a79d69"),Color("#6c9046"),Color("#9b904c")][track])
+	material.set_shader_parameter("green",[Color("#7e873c"),Color("#cda460"),Color("#a79d69"),Color("#6c9046"),Color("#9b904c")][track])
 	var plants=RandomNumberGenerator.new()
 	plants.seed=128+track
 	for start_d in range(-30,int(LENGTHS[track])+60,40):
@@ -1246,7 +1247,9 @@ func real_rock(p:Vector3,size:Vector3,scenic:bool=false)->Node3D:
 	var scanned:=custom_scene("scanned_rock") if scenic else null
 	var n:Node3D=scanned.instantiate() if scanned else ROCK_MODEL.instantiate()
 	course.add_child(n)
-	Scale.fit(n,p,size)
+	for child in n.find_children("*","MeshInstance3D",true,false):
+		child.material_override=Details.stone()
+	Scale.fit(n,p-Vector3.UP*.13,size)
 	set_model_range(n,135.0)
 	return n
 
@@ -1270,6 +1273,7 @@ func real_log(p:Vector3,broken:bool=false)->Node3D:
 	for i in range(10):
 		var n:=LOG_MODEL.instantiate() as Node3D
 		holder.add_child(n)
+		for child in n.find_children("*","MeshInstance3D",true,false):child.material_override=Details.wood(Color("#603821"))
 		Scale.fit(n,Vector3(-6.57+i*1.46,0,0),Vector3(1.46,0,0),0.0,0)
 		set_model_range(n,150.0)
 	return holder
@@ -1277,7 +1281,7 @@ func real_log(p:Vector3,broken:bool=false)->Node3D:
 func build_ger(p:Vector3,_felt:Material,_roof:Material,_bark:Material)->void:
 	var custom:=ResourceLoader.exists("res://assets/custom/ger.glb")
 	var prefab:PackedScene=load("res://assets/custom/ger.glb") if custom else GER_MODEL
-	var n:=prefab.instantiate() as Node3D
+	var n:Node3D=prefab.instantiate() if custom else Camp.ger()
 	course.add_child(n)
 	var diameter:=rng.randf_range(5.2,6.2)
 	Scale.fit(n,p,Vector3(diameter,0,0),rng.randf_range(-0.6,0.6),0)
@@ -1335,6 +1339,12 @@ func build_gate(d:float,_felt:Material,_roof:Material,_bark:Material,finish:bool
 			var xx:float=x+side*(4.5+i*0.60)
 			var gem:=box(course,Vector3(xx,y+5.04,-d+0.27),Vector3(0.30,0.30,0.09),gold)
 			gem.rotation.z=PI/4
+	for dir in [-1,1]:
+		for j in range(-13,14):
+			var tip=box(course,Vector3(x+j*.56,y+5.84,-d+dir*.14),Vector3(.49,.13,.52),red)
+			tip.rotation.x=dir*.23
+		for j in range(6):
+			box(course,Vector3(x+dir*(7.15-.145*j),y+3.55+.134*j,-d),Vector3(.89+.28*j,.125,.70),blue if j%2 else gold)
 	var lab:=Label3D.new()
 	lab.text="ХҮЛЭГ  •  БАРИА" if finish else "ХҮЛЭГ  •  ГАРАА"
 	lab.font_size=100
@@ -1342,6 +1352,10 @@ func build_gate(d:float,_felt:Material,_roof:Material,_bark:Material,finish:bool
 	lab.position=Vector3(x,y+5.05,-d+0.28)
 	lab.modulate=Color("#ffd36a")
 	course.add_child(lab)
+	var back=lab.duplicate()
+	back.position.z=-d-.28
+	back.rotation.y=PI
+	course.add_child(back)
 
 func player_tint(n:Node,tint:Color)->void:
 	if n is MeshInstance3D and n.mesh:
@@ -1412,15 +1426,14 @@ func build_festival(felt:Material,bark:Material)->void:
 						var crowd_scene:PackedScene=load("res://assets/custom/crowd.glb") if crowd_custom else CROWD_MODEL
 						var attendee:=crowd_scene.instantiate() as Node3D
 						course.add_child(attendee)
-						var tall:=rng.randf_range(1.55,1.78)
+						var tall:=rng.randf_range(1.53,1.91)
+						p.z+=sin(j*2.1+tier)*.21
+						p.x+=cos(j*1.72+tier)*.18
 						Scale.fit(attendee,p,Vector3(0.62,tall,0.42),-side*PI/2+rng.randf_range(-0.23,0.23))
 						if not crowd_custom:player_tint(attendee,RIDER_COLORS[(tier*3+j)%4])
 						set_model_range(attendee,85.0)
 
-				for zz in [-7.5,7.5]:
-					box(course,center+Vector3(side*1.4,2.7,zz),Vector3(0.13,5.4,0.13),gold)
-				box(course,center+Vector3(side*1.4,5.2,0),Vector3(5.2,0.18,17.0),blue)
-				box(course,center+Vector3(side*1.4,5.12,0),Vector3(5.3,0.10,17.1),gold)
+				Camp.canopy(course,center+Vector3(side*1.4,4.86,0))
 			if track!=4:
 				build_ger(center+Vector3(side*9.0,0,-10),felt,red,bark)
 				for j in range(3):
@@ -2071,6 +2084,7 @@ func position_horses(delta:float,turn:float)->void:
 		h.rotation.y=-atan2(curve(d+2)-curve(d),2.0)
 		if h is FieldRider:
 			h.visible=state!="menu" and absf(d-distance)<165
+			h.contact_shadow(float(h.get_meta("ai_air")))
 			h.interval=.033 if absf(d-distance)<24 else (.067 if absf(d-distance)<65 else .125)
 			h.rotation.x=atan((height(d+1)-height(d-1))*.5)
 			if h.visible:h.animate(delta,float(h.get_meta("current_v")),float(h.get_meta("ai_air"))>.01,float(h.get_meta("ai_turn",0)))
@@ -2745,12 +2759,13 @@ func apply_weather()->void:
 	var ambient:=[Color("#d1e6f1"),Color("#ebd5b5"),Color("#d4e3f2"),Color("#becbd4"),Color("#d9ad84")]
 	sun_light.light_color=colors[track]
 	sun_light.light_angular_distance=[.7,.45,.95,1.3,1.05][track]
-	sun_light.light_energy=[1.08,1.1,0.72,0.42,1.0][track]
-	sun_light.rotation_degrees=Vector3([-29,-37,-32,-46,-16][track],114,0)
+	sun_light.light_energy=[.83,.94,.70,.42,.87][track]
+	sun_light.rotation_degrees=Vector3([-34,-37,-32,-46,-16][track],81,0)
 	sky_env.ambient_light_color=ambient[track]
 	sky_env.ambient_light_energy=[0.49,0.46,0.47,0.58,0.43][track]
-	sky_env.fog_density=[0.0024,0.0028,0.0035,0.006,0.0026][track]
-	sky_env.fog_light_color=Color("#95aeb6") if track==0 else ambient[track]
+	sky_env.fog_density=[0.0020,0.0026,0.0035,0.006,0.0026][track]
+	sky_env.fog_light_energy=.62
+	sky_env.fog_light_color=Color("#889da0") if track==0 else ambient[track]
 	sky_material.set_shader_parameter("weather_tint",colors[track])
 	sky_material.set_shader_parameter("overcast",0.75 if track==3 else (0.34 if track==2 else 0.0))
 	sky_material.set_shader_parameter("golden",0.75 if track==4 else 0.0)
@@ -3082,7 +3097,7 @@ func configure_graphics()->void:
 	sky_env.ambient_light_sky_contribution=.75
 	sky_env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
 	sky_env.fog_aerial_perspective=.19
-	sky_env.fog_sun_scatter=.12
+	sky_env.fog_sun_scatter=.015
 	sky_env.fog_sky_affect=.08
 	sun_light.shadow_enabled=quality_mode>0
 	sun_light.directional_shadow_max_distance=[70.0,135.0,180.0][quality_mode]

@@ -285,7 +285,7 @@ func build_landmarks()->void:
 			for i in range(4):
 				var x:float=loc.x+cos(i*TAU/4)*12
 				var z:float=loc.y+sin(i*TAU/4)*12
-				var n=ger.instantiate()
+				var n=preload("res://encampment.gd").ger() if ger==preload("res://assets/ger.glb") else ger.instantiate()
 				add_child(n)
 				Scale.fit(n,Vector3(x,ground(x,z),z),Vector3(6.1,0,0),i*.6,0)
 				fixed_blockers.append({"p":Vector2(x,z),"r":2.8})
@@ -370,7 +370,7 @@ func make_decor(c:Vector2i)->void:
 		var a:Dictionary=decor_assets[name]
 		var rock=name=="scanned_rock"
 		var transforms:Array[Transform3D]=[]
-		var count=7 if rock else int([450,1100,1850][game.quality_mode]*(.12 if region==3 else (.5 if region==5 else 1.0)))
+		var count=6 if rock else int([900,2800,4800][game.quality_mode]*(.12 if region==3 else (.5 if region==5 else 1.0)))
 		for i in range(count):
 			var p=Vector3(rng.randf_range(0,DECOR_CELL),0,rng.randf_range(0,DECOR_CELL))
 			var wx=p.x+n.position.x
@@ -379,7 +379,7 @@ func make_decor(c:Vector2i)->void:
 			# Keep the initial ride-out corridor unobstructed for the first 100 m.
 			if rock and absf(wx+125)<5 and wz>=-45 and wz<=65:continue
 			if not rock and (noise.get_noise_2d(wx*2,wz*2)<-.20 or surface_normal(wx,wz).y<.86):continue
-			p.y=ground(wx,wz)
+			p.y=ground(wx,wz)-(.14 if rock else 0.)
 			var bounds:AABB=a.bounds
 			var k=(rng.randf_range(.48,1.7) if rock else rng.randf_range(.22,.48))/maxf(bounds.size.y,.001)
 			var basis=Basis(Vector3.UP,rng.randf_range(0,TAU)).scaled(Vector3.ONE*k)
@@ -394,7 +394,7 @@ func make_decor(c:Vector2i)->void:
 		for i in range(transforms.size()):mm.set_instance_transform(i,transforms[i])
 		var inst=MultiMeshInstance3D.new()
 		inst.multimesh=mm
-		inst.material_override=a.mat if rock else game.wind_grass(a.mat,a.bounds)
+		inst.material_override=Details.stone() if rock else game.wind_grass(a.mat,a.bounds)
 		inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if not rock else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		inst.visibility_range_end=170 if rock else 125
 		inst.visibility_range_end_margin=15
@@ -545,9 +545,9 @@ func camera_update(dt:float,instant:bool=false)->void:
 func apply_sun()->void:
 	game.sun_light.rotation_degrees=Vector3(-16 if evening else -34,114,0)
 	game.sun_light.light_color=Color("#ffc184") if evening else Color("#fff1d8")
-	game.sun_light.light_energy=.83 if evening else .93
+	game.sun_light.light_energy=.77 if evening else .76
 	game.sky_env.ambient_light_color=Color("#dcc5aa") if evening else Color("#d1e6f1")
-	game.sky_env.ambient_light_energy=.40
+	game.sky_env.ambient_light_energy=.38
 	game.sky_env.fog_density=.006 if weather_mode==2 else (.003 if weather_mode==1 else .0018)
 	if terrain_material:terrain_material.set_shader_parameter("rain_wetness",wetness)
 	game.sky_material.set_shader_parameter("weather_tint",game.sun_light.light_color)
@@ -649,7 +649,7 @@ func build_herd()->void:
 		h.rider.hide()
 		h.mount.hide()
 		if is_instance_valid(h.saddle_visual):h.saddle_visual.hide()
-		for piece in h.reins+h.stirrups+h.stirrup_leathers:piece.hide()
+		for piece in h.reins+h.stirrups+h.stirrup_leathers+h.headgear+h.fittings:piece.hide()
 		h.position=Vector3(center.x,ground(center.x,center.y)+.12,center.y)
 		h.visible=false
 		herd.append({"node":h,"center":center,"phase":rng.randf_range(0,TAU),"angle":0.0})

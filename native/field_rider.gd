@@ -1,6 +1,7 @@
 extends Node3D
 # Share the imported meshes and textures, but keep animation clocks independent.
 const Horse=preload("res://horse.gd")
+var ground_patch:MeshInstance3D
 var horse_anim:AnimationPlayer
 var mounted_anim:AnimationPlayer
 var rider:Node3D
@@ -63,7 +64,8 @@ func build(_coat:Color,shirt:Color,number:int,_variant:int)->void:
 	var material=ShaderMaterial.new()
 	material.shader=preload("res://contact_shadow.gdshader")
 	shadow.material_override=material
-	shadow.position.y=-.075
+	ground_patch=shadow
+	shadow.position.y=.041
 	shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(shadow)
 	tick=phase*.04
@@ -85,5 +87,6 @@ func animate(dt:float,speed:float,airborne:bool,turn:float,_vertical:float=0)->v
 		mounted_anim.seek(fmod(phase+.12,1.0)*mounted_anim.current_animation_length,true)
 	rider.position.y=saddle-.8554+sin(phase*TAU)*.044*clampf(speed/10,0,1)
 	rider.rotation.z=turn*.085
-func contact_shadow(_air:float)->void:
-	pass
+func contact_shadow(air:float)->void:
+	ground_patch.position.y=.041-air
+	ground_patch.visible=air<.28

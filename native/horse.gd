@@ -30,6 +30,8 @@ var human: Node3D
 var human_skeleton: Skeleton3D
 var rider_anim:AnimationPlayer
 var rider_clips:Dictionary={}
+var headgear:Array[MeshInstance3D]=[]
+var fittings:Array[MeshInstance3D]=[]
 var reins:Array[MeshInstance3D]=[]
 var reins_material:StandardMaterial3D
 var horse_skeleton: Skeleton3D
@@ -227,10 +229,10 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 			var last=Vector3.ZERO
 			for k in range(11):
 				var t=k*PI/10
-				var point=Vector3(.245*cos(t),.035+.215*sin(t),z+end*.047*sin(t))
+				var point=Vector3(.211*cos(t),-.023+.178*sin(t),z+end*.047*sin(t))
 				if k>0:
-					Deel.tube(saddle,last,point,.034,.034,leather)
-					Deel.tube(saddle,last+Vector3.UP*.033,point+Vector3.UP*.033,.006,.006,gold)
+					Deel.tube(saddle,last,point,.022,.022,leather)
+					Deel.tube(saddle,last+Vector3.UP*.022,point+Vector3.UP*.022,.005,.005,gold)
 				last=point
 		for side in [-1,1]:
 			var surf:=SurfaceTool.new()
@@ -298,6 +300,13 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 		strap.material_override=leather
 		trunk.add_child(strap)
 		stirrup_leathers.append(strap)
+	if variant!=1:
+		for side in range(2):
+			for piece in range(3):
+				var strap=Deel.tube(trunk,Vector3.ZERO,Vector3.UP,.014,.014,reins_material)
+				headgear.append(strap)
+			var brass=Deel.sphere(trunk,Vector3.ZERO,Vector3(.044,.057,.057),gold)
+			fittings.append(brass)
 	var bib := Label3D.new()
 	bib.text=str(number)
 	bib.font_size=48
@@ -324,7 +333,23 @@ func update_reins()->void:
 		var a:=trunk.to_local(human_skeleton.to_global(human_skeleton.get_bone_global_pose(hand).origin))
 		if not rider.visible:a=mount.position+Vector3(side*0.14,-0.10,-0.22)
 		var b:=trunk.to_local(muzzle)+ (Vector3(side*0.12,-0.16,-0.13) if user_horse else Vector3(side*0.13,-0.06,-0.14))
-		var middle:=(a+b)*0.5+Vector3(0,-0.07,0)
+		if headgear.size()==6:
+			var crown=horse_skeleton.find_bone("Head")
+			if crown>=0:
+				var poll=trunk.to_local(horse_skeleton.to_global(horse_skeleton.get_bone_global_pose(crown).origin))
+				var high=poll+Vector3(side*.118,.008,0)
+				var low=b+Vector3(side*.006,.018,.0)
+				var mid=low.lerp(high,.64)+Vector3(side*.022,.012,0)
+				var front=b+Vector3(-side*.13,.088,-.108)
+				var pts=[high,mid,low,front]
+				for k in range(3):
+					var band=headgear[3*i+k]
+					var diff:Vector3=pts[k+1]-pts[k]
+					band.position=pts[k]+diff*.5
+					band.quaternion=Quaternion(Vector3.UP,diff.normalized())
+					band.scale.y=diff.length()
+				fittings[i].position=mid
+		var middle:=(a+b)*0.5+Vector3(0,-0.048,0)
 		for j in range(2):
 			var start:=a if j==0 else middle
 			var finish:=middle if j==0 else b
@@ -616,9 +641,10 @@ func create_contact_shadow()->void:
 	shadow_mesh.material_override=m
 	shadow_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(shadow_mesh)
-	shadow_mesh.position=Vector3(0,-0.09,0.12)
+	shadow_mesh.position=Vector3(0,.041,0.12)
 func contact_shadow(air:float)->void:
 	if not is_instance_valid(shadow_mesh):return
-	shadow_mesh.position.y=-air-0.09
+	shadow_mesh.position.y=-air+.041
+	shadow_mesh.rotation=Vector3(ground_pitch,0,ground_roll)
 	shadow_mesh.scale=Vector3(1+air*0.36,1,1+air*0.26)
 	shadow_mesh.material_override.set_shader_parameter("strength",clampf(0.42-air*0.22,0.12,0.42))

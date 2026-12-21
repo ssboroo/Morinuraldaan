@@ -18,18 +18,18 @@ void fragment(){
 	vec3 src=texture(coat_tex,UV).rgb;
 	float luma=dot(src,vec3(.299,.587,.114));
 	// Preserve muzzle, white markings and the shading of the imported coat.
-	float shade=clamp(pow(max(.0001,luma),.32)*1.72,.21,1.36);
-	float socks=(1.-smoothstep(.20,.74,local_y));
-	vec3 base=mix(src,dye.rgb*shade,.80);
-	base=mix(base,src*.79,smoothstep(.36,.68,luma)*.45);
-	base*=mix(1.,.36,socks*(1.-smoothstep(.2,.55,luma)));
+	float shade=.39+.66*smoothstep(.01,.92,luma);
+	vec3 base=dye.rgb*shade;
+	base=mix(base,src,.26)*vec3(.78,.73,.70);
+	float socks=1.-smoothstep(.27,.79,local_y);
+	base*=1.-.47*socks;
 	float hair=sin(UV.x*1470.+sin(UV.y*470.)*2.1+UV.y*717.);
 	float detail=1.-smoothstep(.00045,.0024,length(fwidth(UV)));
 	ALBEDO=base*(1.+.046*hair*detail)*(1.-.10*effort);
 	NORMAL_MAP=texture(coat_normal,UV).rgb;
 	NORMAL_MAP_DEPTH=.74;
 	ROUGHNESS=clamp(.57+.11*shade-.14*effort+hair*.035*detail,.4,.77);
-	SPECULAR=.39+.085*effort;
-	RIM=.15;
+	SPECULAR=.26+.085*effort;
+	RIM=.05;
 	RIM_TINT=.63;
 }

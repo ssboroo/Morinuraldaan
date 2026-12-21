@@ -110,3 +110,15 @@ static func gravel()->ArrayMesh:
 	m.roughness=.95
 	pebbles.surface_set_material(0,m)
 	return pebbles
+
+static var fieldstone:StandardMaterial3D
+static func stone()->StandardMaterial3D:
+	if not fieldstone:
+		fieldstone=StandardMaterial3D.new()
+		fieldstone.albedo_texture=preload("res://assets/rock/textures/rock_07_diff_1k.jpg")
+		fieldstone.normal_enabled=true
+		fieldstone.normal_texture=preload("res://assets/rock/textures/rock_07_nor_gl_1k.jpg")
+		fieldstone.normal_scale=.65
+		fieldstone.roughness=.94
+		fieldstone.metallic_specular=.17
+	return fieldstone

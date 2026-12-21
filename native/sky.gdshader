@@ -58,21 +58,21 @@ void sky(){
 	// Blend the HDR cloud layer above a continuous, depth-graded skyline.
 	COLOR=mix(pure,photo,.64*smoothstep(.09,.22,y)*(1.-smoothstep(.5,.85,y)));
 	vec2 dir=EYEDIR.xz;
-	float high=.042+fbm(dir*4.1)*.165+fbm(dir*50.)*.027;
+	float high=.035+fbm(dir*4.1)*.156+fbm(dir*50.)*.016;
 	float mid=.007+fbm(dir*6.2+11.)*.126;
 	float low=-.026+fbm(dir*8.6+33.)*.118;
 	float cloudlight=fbm(dir*vec2(14.,19.)+EYEDIR.y*11.);
 	float band=fbm(dir*vec2(98.,70.)+EYEDIR.y*vec2(62.,-103.));
 	float stone=smoothstep(.27,.63,band*.63+cloudlight*.37);
-	float snow=smoothstep(.139,.16,high)*smoothstep(.66,.81,band*.36+cloudlight*.28+EYEDIR.y*2.6);
+	float snow=smoothstep(.113,.15,high)*smoothstep(.66,.81,band*.36+cloudlight*.28+EYEDIR.y*2.6);
 	vec3 haze=mix(vec3(.54,.68,.78),vec3(.94,.77,.60),golden);
 	COLOR=mix(COLOR,haze,.62*(1.-smoothstep(.02,.22,y)));
 	vec3 peaks=mix(vec3(.17,.255,.34),vec3(.33,.416,.47),stone);
 	peaks=mix(peaks,vec3(.75,.80,.83),snow*.84);
-	COLOR=mix(COLOR,mix(peaks,haze,.32),1.-smoothstep(high-.001,high+.001,EYEDIR.y));
+	COLOR=mix(COLOR,mix(peaks,haze,.64),1.-smoothstep(high-.001,high+.001,EYEDIR.y));
 	vec3 ridge=mix(vec3(.12,.21,.248),vec3(.23,.285,.28),cloudlight);
-	COLOR=mix(COLOR,mix(ridge,haze,.22),1.-smoothstep(mid-.001,mid+.001,EYEDIR.y));
-	COLOR=mix(COLOR,mix(vec3(.111,.19,.148),vec3(.26,.315,.231),stone),1.-smoothstep(low-.001,low+.001,EYEDIR.y));
+	COLOR=mix(COLOR,mix(ridge,haze,.42),1.-smoothstep(mid-.001,mid+.001,EYEDIR.y));
+	COLOR=mix(COLOR,mix(vec3(.221,.30,.31),vec3(.32,.37,.343),stone),1.-smoothstep(low-.001,low+.001,EYEDIR.y));
 	COLOR=mix(COLOR,vec3(.53,.59,.65)*(0.85+cloud*.25),overcast);
 	COLOR=mix(COLOR,vec3(.98,.48,.19),golden*(1.0-smoothstep(0.0,.58,y))*.62);
 	COLOR*=mix(vec3(1.0),weather_tint.rgb,.22);

@@ -17,6 +17,6 @@ void fragment(){
 	float grain=noise(p*vec2(5.,205.)+knots*4.);
 	float cut=sin(245.*p.y+knots*17.);
 	float fading=noise(pos.xz*3.+pos.y*8.);
-	ALBEDO=mix(stain.rgb,vec3(.29,.17,.084),smoothstep(.68,.87,fading)*.78)*(.63+grain*.47+knots*.23+cut*.06);
+	ALBEDO=mix(stain.rgb,vec3(.29,.17,.084),smoothstep(.68,.87,fading)*.24)*(.70+grain*.27+knots*.15+cut*.035);
 	ROUGHNESS=.76+grain*.16;
 }
