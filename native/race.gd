@@ -94,6 +94,13 @@ const LENGTHS := [900.0,1200.0,1500.0,1800.0,2300.0]
 const MAX_SPEED := 15.0
 const JUMP_SPEED := 4.8
 const GRAVITY := 9.81
+const FieldRider=preload("res://field_rider.gd")
+var sale:ConfirmationDialog
+var sale_id:=-1
+var host_copy:Button
+var field_size:=0
+var hazards:Array=[]
+var crowded_lanes:Dictionary={}
 const RACE_COUNTS := [8,10,12,14,16]
 var unlock:=0
 var career:=true
@@ -226,6 +233,8 @@ func _ready() -> void:
 	profile.load_file()
 	var gfx:=ConfigFile.new()
 	if gfx.load("user://graphics_v15.cfg")==OK:
+		field_size=int(gfx.get_value("graphics","field",0))
+		if field_size not in [0,50,100]:field_size=0
 		quality_mode=clampi(int(gfx.get_value("graphics","quality",1)),0,2)
 		fsr_mode=clampi(int(gfx.get_value("graphics","fsr",0)),0,4)
 		master_volume=clampf(float(gfx.get_value("graphics","volume",80)),0,100)
@@ -294,9 +303,31 @@ func _ready() -> void:
 	place_camera(0.0, true)
 	if DisplayServer.get_name()!="headless" and OS.get_cmdline_user_args().is_empty():
 		show_startup()
+	if "--field-test" in OS.get_cmdline_user_args():
+		var farm=Stable.new()
+		var child= farm.breed(0,1,100)
+		for k in range(3):farm.raise_foal(child,100)
+		if price_for(farm,child)!=70:
+			get_tree().quit(5)
+			return
+		farm.selected=child
+		if price_for(farm,child)!=0:
+			get_tree().quit(6)
+			return
+		for count in [50,100]:
+			field_size=count
+			start()
+			countdown=0
+			for step in range(420):race_step(.02)
+			print("FIELD TEST ",rivals.size()+1," riders, last d=",rivals.back().get_meta("d"))
+			if rivals.size()!=count-1 or result_rows().size()!=count or float(rivals.back().get_meta("d"))<1 or game_hud.racers!=count:
+				get_tree().quit(7)
+				return
+		get_tree().quit()
+		return
 	if "--package-test" in OS.get_cmdline_user_args():
 		show_startup(true)
-		var ok:bool=startup.title.texture!=null and startup.studio.texture!=null and startup.flag.texture!=null and startup.buttons.size()==4 and home_bg.texture!=null and sound.sounds.size()==14
+		var ok:bool=startup.title.texture!=null and startup.studio.texture!=null and startup.flag.texture!=null and startup.buttons.size()==4 and home_bg.texture!=null and sound.sounds.size()==16
 		for key in ["khustai","orkhon","khuvsgul","gobi","khentii","altai","khui"]:
 			var folder:="v25" if key=="khustai" else "v28"
 			if FileAccess.get_file_as_bytes("res://assets/%s/%s_dem.f32"%[folder,key]).size()!=385*385*4:ok=false
@@ -348,7 +379,7 @@ func _ready() -> void:
 		region_choice=1
 		start_exploration()
 		var w=exploration
-		assert(w.region==1 and w.dem.size()==385*385 and w.live_world.animals.size()==12)
+		assert(w.region==1 and w.dem.size()==385*385 and w.live_world.animals.size()==36)
 		w.toggle_mount()
 		assert(not w.mounted and w.mount.is_dismounted)
 		for i in range(10):w.step(.03,0,0,false)
@@ -990,8 +1021,11 @@ func build_course() -> void:
 	course.add_child(player)
 	player.build(HORSE_COATS[horse_variant],RIDER_COLORS[rider_variant],8,horse_variant)
 	player.apply_equipment(profile.stable.horse(horse_variant).equipped)
-	for i in range(0 if online else RACE_COUNTS[track]-1):
-		var h:=Horse.new()
+	hazards=obstacles.filter(func(o):return o.kind not in ["coin","boost"])
+	hazards.sort_custom(func(a,b):return a.d<b.d)
+	var total:int=field_size if field_size>0 and state=="race" else RACE_COUNTS[track]
+	for i in range(0 if online else total-1):
+		var h:Node3D=Horse.new() if i<7 or total<50 else FieldRider.new()
 		course.add_child(h)
 		var colors: Array[Color]=[Color("#4b3a32"),Color("#c1a17c"),Color("#a54d2f"),Color("#d1c6ab"),Color("#43474a")]
 		h.build(HORSE_COATS[i%5],RIDER_COLORS[(i+1)%4],i+1,i%5)
@@ -1007,6 +1041,10 @@ func build_course() -> void:
 		h.set_meta("ai_hits",0)
 		h.set_meta("ai_jumps",0)
 		h.set_meta("ai_passed",{})
+		if total>=50:
+			h.set_meta("d",-float(i/8)*3.25)
+			h.set_meta("x",(i%8-3.5)*1.66)
+			h.set_meta("v",10.9+track*.47+fmod(i*1.713,2.1))
 		rivals.append(h)
 	var particle:=GPUParticles3D.new()
 	particle.amount=50
@@ -1519,6 +1557,11 @@ func build_ui()->void:
 	address.text="127.0.0.1"
 	address.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	online_row.add_child(address)
+	host_copy=Button.new()
+	host_copy.text="IP хуулах"
+	host_copy.hide()
+	host_copy.pressed.connect(copy_address)
+	online_row.add_child(host_copy)
 	host_btn=Button.new()
 	host_btn.text="HOST"
 	host_btn.pressed.connect(host_online)
@@ -1558,6 +1601,14 @@ func build_ui()->void:
 	fs.pressed.connect(func():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN))
 	settings_box.add_child(fs)
+	var field=OptionButton.new()
+	for n in [0,50,100]:
+		field.add_item("НААДАМ  /  %d МОРЬ"%n if n else "НААДАМ  /  ЗАМЫН ҮНДСЭН ТОО",n)
+	field.select(field.get_item_index(field_size))
+	field.item_selected.connect(func(index:int):
+		field_size=field.get_item_id(index)
+		save_graphics())
+	settings_box.add_child(field)
 	var quality:=OptionButton.new()
 	for text in ["ГРАФИК  /  БАГА","ГРАФИК  /  ТЭНЦВЭРТЭЙ","ГРАФИК  /  ӨНДӨР"]:quality.add_item(text)
 	quality.select(quality_mode)
@@ -1864,8 +1915,8 @@ func start()->void:
 	replay_timer=0
 	if is_instance_valid(replay_button):replay_button.hide()
 	game_hud.route_offsets.clear()
-	build_course()
 	state="race"
+	build_course()
 	home.hide()
 	countdown=6
 	game_hud.reset_display()
@@ -1928,6 +1979,10 @@ func position_horses(delta:float,turn:float)->void:
 		var x:float=h.get_meta("x")
 		h.position=Vector3(curve(d)+x,height(d)+0.12+float(h.get_meta("ai_air",0.0)),-d)
 		h.rotation.y=-atan2(curve(d+2)-curve(d),2.0)
+		if h is FieldRider:
+			h.visible=state!="menu" and absf(d-distance)<165
+			if h.visible:h.animate(delta,float(h.get_meta("current_v")),float(h.get_meta("ai_air"))>.01,0)
+			continue
 		h.set_ground_pose((height(d+1)-height(d-1))/2.0,0,delta)
 		h.animate(delta,float(h.get_meta("current_v",0.0)) if state=="race" else 0.0,float(h.get_meta("ai_air",0.0))>0.01,float(h.get_meta("ai_turn",0.0)),float(h.get_meta("ai_vert",0.0)))
 		if state=="race" and h.global_position.distance_to(player.global_position)<45: h.dynamics.race_ground(h,self,float(h.get_meta("ai_air",0.0)))
@@ -2095,8 +2150,9 @@ func rival_step(h:Node3D,dt:float)->void:
 	var target_x:=x
 	var jump_now:=false
 	# Look ahead to next entire obstacle row, ignoring player-collected state.
-	for o in obstacles:
-		if o.kind in ["coin","boost"] or o.d<d-0.5 or o.d-d>maxf(24.0,v*1.5):
+	for o in hazards:
+		if o.d-d>maxf(24.0,v*1.5):break
+		if o.d<d-0.5:
 			continue
 		if o.d<near-0.5:
 			near=o.d
@@ -2126,6 +2182,12 @@ func rival_step(h:Node3D,dt:float)->void:
 	# Slight AI lane changes and reaction differences; same speed penalty as player.
 	if group.is_empty():
 		turn=sin(clock*0.8+float(h.get_meta("v")))*0.10
+	if rivals.size()>40 and group.is_empty():
+		var cell=Vector2i(roundi(x/1.55),floori(d/3.5))
+		if crowded_lanes.has(cell+Vector2i.DOWN) or crowded_lanes.has(cell):
+			var side=1 if x<0 else -1
+			if not crowded_lanes.has(cell+Vector2i(side,1)):turn=side*.5
+		crowded_lanes[cell]=true
 	var target:float=float(h.get_meta("v"))+sin(clock*0.65+x)*0.7
 	if stun>0:
 		target=minf(target,5.5)
@@ -2145,8 +2207,9 @@ func rival_step(h:Node3D,dt:float)->void:
 	var old:=d
 	d+=v*dt
 	var hit_this_row:=false
-	for i in range(obstacles.size()):
-		var o:Dictionary=obstacles[i]
+	for i in range(hazards.size()):
+		var o:Dictionary=hazards[i]
+		if o.d>d+.8:break
 		if passed.has(i) or o.kind in ["coin","boost"] or o.d<old-0.8 or o.d>d+0.8 or absf(o.x-x)>float(o.get("width",0.95)):
 			continue
 		passed[i]=true
@@ -2178,6 +2241,7 @@ func race_step(delta:float)->void:
 		var current:=maxi(0,ceili(countdown))
 		if current<=3 and current<last_count:
 			sound.effect("go" if current==0 else "count",-8)
+			if current==0:sound.effect("giingoo",-15)
 			last_count=current
 		notice.text="" if countdown>0 else "ЯВ!"
 		return
@@ -2286,6 +2350,7 @@ func race_step(delta:float)->void:
 			o.node.hide()
 		toast_time=1.0
 	var rank:=1
+	crowded_lanes.clear()
 	for h in rivals:
 		rival_step(h,delta)
 		if float(h.get_meta("d"))>=LENGTHS[track] and not h.has_meta("finish_clock"):h.set_meta("finish_clock",clock)
@@ -2391,6 +2456,15 @@ func race_step(delta:float)->void:
 		show_finish_board(rank,true)
 
 
+func copy_address()->void:
+	for ip in IP.get_local_addresses():
+		if not ip.contains(".") or ip.contains(":"):continue
+		if ip.begins_with("10.") or ip.begins_with("192.168.") or (ip.begins_with("172.") and int(ip.get_slice(".",1)) in range(16,32)):
+			DisplayServer.clipboard_set(ip)
+			net_status.text="ДОТООД СҮЛЖЭЭ  ·  "+ip+"  ·  UDP 27844"
+			return
+	net_status.text="Дотоод сүлжээний IPv4 хаяг олдсонгүй"
+
 func host_online()->void:
 	if online:
 		return
@@ -2404,10 +2478,11 @@ func host_online()->void:
 	connected=true
 	online_started=false
 	peer_ids.clear()
+	host_copy.show()
 	host_btn.disabled=true
 	join_btn.disabled=true
 	leave_btn.disabled=false
-	play_button.text="START ONLINE RACE"
+	play_button.text="УРАЛДААН ЭХЛҮҮЛЭХ"
 	net_status.text="HOST  :27844 UDP   •   Тоглогч хүлээж байна"
 
 func join_online()->void:
@@ -2433,7 +2508,7 @@ func join_online()->void:
 
 func _connected()->void:
 	connected=true
-	net_status.text="CONNECTED  •  Host эхлүүлэхийг хүлээж байна."
+	net_status.text="ХОЛБОГДЛОО  •  Гараа хүлээж байна."
 
 func _failed()->void:
 	leave_online()
@@ -2455,6 +2530,7 @@ func leave_online()->void:
 	difficulty_hint.text=""
 	panel.show()
 	notice.text=""
+	host_copy.hide()
 	host_btn.disabled=false
 	join_btn.disabled=false
 	leave_btn.disabled=true
@@ -2572,6 +2648,7 @@ func apply_weather()->void:
 	var colors:=[Color("#fff0cf"),Color("#ffd29b"),Color("#d9eaff"),Color("#b4c8d6"),Color("#ffc17e")]
 	var ambient:=[Color("#d1e6f1"),Color("#ebd5b5"),Color("#d4e3f2"),Color("#becbd4"),Color("#d9ad84")]
 	sun_light.light_color=colors[track]
+	sun_light.light_angular_distance=[.7,.45,.95,1.3,1.05][track]
 	sun_light.light_energy=[1.15,1.15,0.72,0.42,1.0][track]
 	sun_light.rotation_degrees=Vector3([-32,-42,-29,-46,-16][track],-45,0)
 	sky_env.ambient_light_color=ambient[track]
@@ -2725,6 +2802,16 @@ func build_stable(parent:VBoxContainer)->void:
 	raise_btn.text="УНАГА БОЙЖУУЛАХ  ◆5"
 	raise_btn.pressed.connect(ranch_raise)
 	ranch.add_child(raise_btn)
+	var sell=Button.new()
+	sell.text="СОНГОСОН ҮР ТӨЛӨӨ ХУДАЛДАХ"
+	sell.pressed.connect(offer_sale)
+	ranch.add_child(sell)
+	sale=ConfirmationDialog.new()
+	sale.title="Адууны худалдаа"
+	sale.ok_button_text="Худалдах"
+	sale.cancel_button_text="Буцах"
+	sale.confirmed.connect(confirm_sale)
+	add_child(sale)
 	stable_status=Label.new()
 	stable_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	stable_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
@@ -2901,6 +2988,8 @@ func configure_graphics()->void:
 	sky_env.fog_aerial_perspective=.55
 	sky_env.fog_sun_scatter=.12
 	sky_env.fog_sky_affect=.08
+	sun_light.directional_shadow_max_distance=[50.0,95.0,145.0][quality_mode]
+	sun_light.directional_shadow_blend_splits=quality_mode==2
 	sun_light.shadow_enabled=quality_mode>0
 	sun_light.directional_shadow_max_distance=[70.0,135.0,180.0][quality_mode]
 	sun_light.directional_shadow_split_1=.07
@@ -3060,6 +3149,7 @@ func end_replay()->void:
 
 func save_graphics()->void:
 	var cfg:=ConfigFile.new()
+	cfg.set_value("graphics","field",field_size)
 	cfg.set_value("graphics","quality",quality_mode)
 	cfg.set_value("graphics","fsr",fsr_mode)
 	cfg.set_value("graphics","volume",master_volume)
@@ -3203,6 +3293,39 @@ func refresh_ranch()->void:
 			ranch_foal.add_item("%s  ·  %d/3"%[f.name,f.growth],i)
 			if old==i:ranch_foal.select(ranch_foal.item_count-1)
 		if is_instance_valid(horse_choice):horse_choice.set_item_disabled(i,not profile.stable.available(i))
+func price_for(stable,i:int)->int:
+	if i<25 or i>=30 or not stable.available(i) or i==stable.selected:return 0
+	for h in stable.horses:
+		if i in h.parents:return 0
+	var horse=stable.horse(i)
+	return 70+mini(120,int(horse.xp/4))+mini(80,horse.wins*5)+int(horse.bond/5)
+
+func offer_sale()->void:
+	sale_id=ranch_foal.get_selected_id()
+	var price=price_for(profile.stable,sale_id)
+	if price==0:
+		stable_message="НАС БИЕ ГҮЙЦСЭН, УНААГҮЙ, ҮР ТӨЛГҮЙ АДУУ СОНГОНО УУ"
+		refresh_stable()
+		return
+	sale.dialog_text="%s адууг ◆%d-аар худалдах уу? Сургалт, тоноглол хамт шилжинэ."%[profile.stable.horse(sale_id).name,price]
+	sale.popup_centered()
+
+func confirm_sale()->void:
+	var price=price_for(profile.stable,sale_id)
+	if price==0:return
+	var previous=profile.stable.horses[sale_id]
+	profile.stable.horses[sale_id]=Stable.new().horse(sale_id)
+	profile.tokens+=price
+	if profile.save_file()!=OK:
+		profile.tokens-=price
+		profile.stable.horses[sale_id]=previous
+		stable_message="ХАДГАЛАХАД АЛДАА ГАРЛАА"
+	else:
+		stable_message="ХУДАЛДЛАА  +◆%d"%price
+	sale_id=-1
+	refresh_stable()
+	refresh_profile()
+
 func ranch_care(i:int)->void:
 	if profile.stable.care(horse_variant,i):
 		profile.save_file()

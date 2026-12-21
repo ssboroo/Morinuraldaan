@@ -4,6 +4,9 @@ var legs: Array[Node3D] = []
 var knees: Array[Node3D] = []
 var ankles: Array[Node3D] = []
 var tail: Node3D
+var rest_width:=1.0
+var mane_ids:Array[int]=[]
+var mane_ready:=false
 var trunk: Node3D
 var rider: Node3D
 var mount: Node3D
@@ -142,6 +145,7 @@ func build(c: Color, shirt: Color, number: int, variant: int=0) -> void:
 	if unique_horse and horse_variant_meta.has(str(horse_color_index)):
 		var a:Array=horse_variant_meta[str(horse_color_index)].scale
 		visual.scale=Vector3(float(a[0]),float(a[1]),float(a[2]))
+	rest_width=visual.scale.x
 	refine_horse_material(visual)
 	anim = find_animation(visual)
 	if anim:
@@ -421,12 +425,21 @@ func animate(delta: float, speed: float, airborne: bool, turn: float, vertical_s
 		if airborne:pose_jump(vertical_speed)
 	last_gait=clip
 	var beat:float=sin(gait_phase*TAU)
+	visual.scale.x=rest_width*(1.0+.011*intensity*cos(gait_phase*TAU*2))
+	if horse_skeleton and not mane_ready:
+		mane_ready=true
+		for i in range(horse_skeleton.get_bone_count()):
+			if "mane" in horse_skeleton.get_bone_name(i).to_lower():mane_ids.append(i)
+	for i in mane_ids:
+		var rest=horse_skeleton.get_bone_rest(i).basis.get_rotation_quaternion()
+		horse_skeleton.set_bone_pose_rotation(i,rest*Quaternion(Vector3.FORWARD,intensity*.13*sin(gait_phase*TAU+i*.57)-turn*.08))
 	trunk.position.y=absf(beat)*.024*intensity-landing_compression
 	trunk.rotation.z=lerpf(trunk.rotation.z,-turn*.13+ground_roll,clampf(delta*8,0,1))
 	var pitch:=clampf(vertical_speed*.035,-.28,.28) if airborne else ground_pitch+beat*.017*intensity
 	trunk.rotation.x=lerpf(trunk.rotation.x,pitch,clampf(delta*12,0,1))
 	rider.rotation.x=lerpf(rider.rotation.x,-.03-intensity*.10+beat*.035-ground_pitch*.25,clampf(delta*12,0,1))
-	rider.rotation.z=lerpf(rider.rotation.z,turn*.035-ground_roll*.25,clampf(delta*7,0,1))
+	rider.rotation.z=lerpf(rider.rotation.z,turn*.085-ground_roll*.25,clampf(delta*7,0,1))
+	rider.rotation.y=lerpf(rider.rotation.y,-turn*.12,clampf(delta*6,0,1))
 	if airborne:rider.rotation.x=-.22
 	if rider_anim and not is_dismounted:
 		var key:="gallop" if speed>4 else "idle"

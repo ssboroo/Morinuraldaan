@@ -184,6 +184,11 @@ func _draw()->void:
 		return
 	var total=int(elapsed)
 	var text="%02d:%02d.%02d"%[total/60,total%60,int(fmod(elapsed,1.0)*100)]
+	draw_rect(Rect2(18,19,198,91),Color(.02,.06,.08,.68))
+	draw_rect(Rect2(18,19,3,91),gold)
+	for q in range(1,4):
+		var mx=w*(.25+.125*q)
+		draw_line(Vector2(mx,71),Vector2(mx,82),gold,2)
 	label("УРАЛДААНЫ ЦАГ",Vector2(38,44),13,gold)
 	label(text,Vector2(38,87),34,white,serif)
 	centered(race_name,w/2,45,19,white)
@@ -211,4 +216,6 @@ func _draw()->void:
 	draw_polyline(route,white,2.4,true)
 	for t in display_markers:draw_circle(route[clampi(roundi(t*80),0,80)],3,white)
 	draw_circle(route[clampi(roundi(display_progress*80),0,80)],5,gold)
+	if Input.is_physical_key_pressed(KEY_TAB):
+		centered("%d FPS   ·   %d МОРЬ"%[Engine.get_frames_per_second(),racers],w*.5,h-32,17,gold)
 	centered("ЗАМЫН ЗУРАГ",100,h-267,12,gold)

@@ -9,10 +9,10 @@ func setup(w:Node3D)->void:
 	world=w
 	var rng=RandomNumberGenerator.new()
 	rng.seed=3901+w.region
-	for i in range(12):
-		var deer=w.region==0 and i>=8
+	for i in range(36):
+		var deer=w.region==0 and i>=8 and i<12
 		var goat=i%3==0 and not deer
-		var p=Vector2(-365+(i%4)*4,-330+(i/4.0)*4)
+		var p=[Vector2(-365,-330),Vector2(-172,49),Vector2(110,-105)][int(i/12)]+Vector2((i%4)*4,(i%12)/4.0*4)
 		var n=Node3D.new()
 		add_child(n)
 		var wool=Color("#a87b54") if deer else (Color("#b8a88c") if goat else Color("#ded4be"))

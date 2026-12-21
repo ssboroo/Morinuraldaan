@@ -2,6 +2,7 @@ extends RefCounted
 ## Native Terrain3D integration with explicit external library dependency.
 const EXTENSION="res://addons/terrain_3d/terrain.gdextension"
 static func build(world:Node3D)->Node3D:
+	if not FileAccess.file_exists(EXTENSION):return null
 	if not ClassDB.class_exists("Terrain3D"):
 		var status=GDExtensionManager.load_extension(EXTENSION)
 		if status!=GDExtensionManager.LOAD_STATUS_OK and status!=GDExtensionManager.LOAD_STATUS_ALREADY_LOADED:

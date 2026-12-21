@@ -9,7 +9,10 @@ void fragment(){
 	float cloth=smoothstep(0.025,0.11,original.b-original.r)*smoothstep(-0.02,0.04,original.b-original.g);
 	float value=max(dot(original,vec3(.2126,.7152,.0722)),0.035);
 	vec3 dyed=rider_color.rgb*(0.30+value*1.9);
-	ALBEDO=mix(original,dyed,cloth*0.70);
+	float weave=sin(UV.x*2200.)*sin(UV.y*2100.)*clamp(1.-length(fwidth(UV))*950.,0.,1.);
+	ALBEDO=mix(original,dyed*(1.+weave*.08),cloth*.78);
+	RIM=cloth*.18;
+	RIM_TINT=.65;
 	vec3 orm=texture(coat_orm,UV).rgb;
 	AO=orm.r;
 	ROUGHNESS=clamp(mix(orm.g,0.56,cloth*0.55),0.30,0.90);

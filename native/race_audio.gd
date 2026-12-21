@@ -1,6 +1,7 @@
 extends Node
 ## Original synthesized Foley and instrumental motifs, no external samples.
 const RATE:=22050
+var birds_in:=6.0
 var sounds:Dictionary={}
 var effects:Array[AudioStreamPlayer]=[]
 var music:AudioStreamPlayer
@@ -21,7 +22,7 @@ func contact(pos:Vector3,speed:float,wet:int)->void:
 	if not hoof3d:return
 	var key="hoof_snow" if wet==2 else ("hoof_wet" if wet==3 else "hoof")
 	if not sounds.has(key):return
-	hoof3d.global_position=pos
+	hoof3d.global_position=pos+Vector3(.26 if beat%2 else -.26,0,.52 if beat%4<2 else -.52)
 	hoof3d.stream=sounds[key]
 	hoof3d.pitch_scale=lerpf(.85,1.20,clampf(speed/15,0,1))*(.96+float(beat%4)*.025)
 	hoof3d.volume_db=lerpf(-15,-5,clampf(speed/15,0,1))
@@ -36,7 +37,7 @@ func fatigue_loop(p:AudioStreamPlayer3D,db:float,pitch:float,dt:float,pos:Vector
 	if db<=-59 and p.volume_db<-58 and p.playing:p.stop()
 
 func _ready()->void:
-	for name in ["hoof","hoof_snow","hoof_wet","land","impact","jump","pickup","count","go","wind","rain","score","heartbeat","breathing"]:
+	for name in ["hoof","hoof_snow","hoof_wet","land","impact","jump","pickup","count","go","wind","rain","score","heartbeat","breathing","giingoo","birds"]:
 		var file:String="res://audio/"+name+".pcm"
 		if not FileAccess.file_exists(file):continue
 		var stream:=AudioStreamWAV.new()
@@ -88,6 +89,10 @@ func weather(kind:int)->void:
 		atmosphere.play()
 func update(dt:float,speed:float,air:float,wet:int,racing:bool,external_hooves:bool=false,stamina:float=100,pos:Vector3=Vector3.ZERO)->void:
 	if not is_instance_valid(atmosphere):return
+	birds_in-=dt
+	if birds_in<=0:
+		birds_in=randf_range(12,24)
+		if wet!=3:effect("birds",-25,randf_range(.85,1.13))
 	var fatigue=clampf((20.0-stamina)/20.0,0,1)
 	fatigue_loop(heart3d,lerpf(-60,-9,fatigue),lerpf(1,1.25,fatigue),dt,pos)
 	fatigue_loop(breath3d,lerpf(-60,-6,fatigue),lerpf(.95,1.15,clampf(speed/15,0,1)),dt,pos)

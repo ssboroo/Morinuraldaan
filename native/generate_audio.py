@@ -29,3 +29,16 @@ for i,f in enumerate(notes):
  mel[mask]+=.35*(np.sin(2*np.pi*f*u+0.7*np.sin(2*np.pi*4.3*u))+.28*np.sin(2*np.pi*2*f*u)+.11*np.sin(2*np.pi*3*f*u))*env
 drone=(np.sin(2*np.pi*73.415*t)+.3*np.sin(2*np.pi*110*t))*.09*np.sin(np.pi*t/12)**.4
 norm_save('score',mel+drone)
+
+# Original synthesized vowel call and spaced meadow chirps
+t=time(3.6)
+freq=np.interp(t,[0,.17,.42,1.2,1.45,1.98,2.15,2.9,3.6],[340,454,524,523,587,659,587,523,395])
+phase=np.cumsum(2*np.pi*(freq+5*np.sin(34*t))/fs)
+vowel=np.sin(phase)+.39*np.sin(2*phase)+.16*np.sin(3*phase)+.08*np.sin(5*phase)
+norm_save("giingoo",.62*vowel*np.sin(np.pi*t/3.6)**.72)
+t=time(2)
+bird=np.zeros_like(t)
+for delay,f in [(0,2450),(.22,3230),(.48,2610),(1.15,2350)]:
+ u=np.clip(t-delay,0,.17)
+ bird+=np.sin(2*np.pi*(u*f+2100*u*u))*np.sin(np.pi*u/.17)**2
+norm_save("birds",bird*.45)

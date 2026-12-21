@@ -264,6 +264,7 @@ func cache_mesh(name:String)->void:
 	src.free()
 func build_landmarks()->void:
 	var ger:PackedScene=game.custom_scene("ger")
+	if not ger:ger=preload("res://assets/ger.glb")
 	var rock:PackedScene=game.custom_scene("scanned_rock")
 	if ger:
 		for loc in [PLACES[0].pos,PLACES[5].pos]:
