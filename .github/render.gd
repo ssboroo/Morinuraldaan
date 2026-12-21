@@ -53,4 +53,13 @@ func capture():
 			g.camera.look_at(p+Vector3(0,1.32,0))
 			g.camera.fov=39
 		await frame(key)
+	# Capture an actual race with the normal follow camera, HUD and AI starting grid.
+	g.screen.show()
+	g.start()
+	g.countdown=0.
+	for i in range(168):
+		g._physics_process(1./60.)
+		g._process(1./60.)
+	await physics_frame
+	await frame("gameplay")
 	quit()
