@@ -35,6 +35,10 @@ void fragment(){
 		surf*=mix(0.81,1.08,worn)*(1.-rut*(.22+.22*wetness));
 		surf=mix(surf,surf*vec3(.62,.71,.53),smoothstep(5.85,7.35,abs(across)+.42*broad));
 	}
+	if(!road_mode){
+		float patch=noise(world.xz*.035)*.65+noise(world.xz*.19)*.35;
+		surf*=mix(vec3(.50,.63,.47),vec3(1.06,.98,.84),smoothstep(.22,.78,patch));
+	}
 	float mask=smoothstep(.15,.78,broad)*detail_mix;
 	surf=mix(surf,texture(detail_texture,world.xz/2.2).rgb*base_color.rgb,mask);
 	ALBEDO=mix(surf,vec3(0.84,0.91,0.97)*(0.84+broad*0.18),snow);

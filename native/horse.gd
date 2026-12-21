@@ -339,6 +339,10 @@ func refine_horse_material(n:Node)->void:
 				else:
 					var m:=original.duplicate() as StandardMaterial3D
 					m.metallic=0.0
+					m.albedo_color=Color(1.38,1.23,1.13,1)
+					m.rim_enabled=true
+					m.rim=.36
+					m.rim_tint=.45
 					m.roughness=maxf(m.roughness,0.64)
 					n.set_surface_override_material(i,m)
 					if user_horse:dynamic_standard_materials.append(m)

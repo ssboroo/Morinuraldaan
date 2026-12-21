@@ -286,6 +286,13 @@ func _ready() -> void:
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=115
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	var bounce=DirectionalLight3D.new()
+	bounce.rotation_degrees=Vector3(-24,131,0)
+	bounce.light_color=Color("#d1e6ff")
+	bounce.light_energy=.36
+	bounce.light_specular=.32
+	bounce.shadow_enabled=false
+	add_child(bounce)
 	var world:=WorldEnvironment.new()
 	add_child(world)
 	sky_env=Environment.new()
@@ -929,7 +936,7 @@ func build_course() -> void:
 	terrain_chunks=terrain_meshes.size()
 	var terrain_mat:=ShaderMaterial.new()
 	terrain_mat.shader=preload("res://land.gdshader")
-	terrain_mat.set_shader_parameter("base_color",[Color("#bdce97"),Color("#e6b77b"),Color("#e0eaf1"),Color("#c5d4a0"),Color("#a9b5bd")][track])
+	terrain_mat.set_shader_parameter("base_color",[Color("#8baa65"),Color("#e6b77b"),Color("#e0eaf1"),Color("#85a062"),Color("#a9b5bd")][track])
 	terrain_mat.set_shader_parameter("ground_texture",preload("res://assets/meadow-grass.jpg") if track!=1 else preload("res://assets/grass.jpg"))
 	terrain_mat.set_shader_parameter("normal_texture",preload("res://assets/meadow-normal.jpg"))
 	terrain_mat.set_shader_parameter("use_normal",track!=1)
@@ -981,6 +988,20 @@ func build_course() -> void:
 	# Textured rolling steppe in the foreground; photographic HDR sky contains
 	# naturally detailed mountain ridgelines rather than flat colored polygons.
 	build_meadow()
+	# Isolate scenic variation from the obstacle random stream.
+	var scenery=RandomNumberGenerator.new()
+	scenery.seed=905+track
+	var race_seed:int=rng.state
+	for z in range(46,int(LENGTHS[track]),54):
+		var side=1 if scenery.randf()>.5 else -1
+		var offset=scenery.randf_range(23,52)*side
+		for k in range(4):
+			var along=z+scenery.randf_range(-13,13)
+			var across=offset+scenery.randf_range(-6,6)
+			var where=Vector3(curve(along)+across,height(along)+land_height(across,along)-.14,-along)
+			if track in [0,3] and k<3:build_tree(where,pine,bark)
+			else:real_rock(where,Vector3(2.8,scenery.randf_range(.9,2.4),2.2),true)
+	rng.state=race_seed
 	build_scanned_foliage("scanned_grass",0.65)
 	build_scanned_foliage("scanned_grass_02",0.60)
 	# Authored procedural challenge sections: narrow alternating openings, logs,
@@ -1148,7 +1169,8 @@ func land_height(x:float,d:float)->float:
 	var far:=smoothstep(22.0,110.0,edge)
 	var h:=1.1*sin(x*0.067+d*0.018)+0.72*sin(x*0.14-d*0.064)+0.32*sin(x*0.38+d*0.15)
 	var hill:=4.2+3.5*sin(d*0.010+x*0.031)+2.0*sin(d*0.024-x*0.062)
-	return fade*h+far*hill
+	var shoulder:=smoothstep(18,92,edge)
+	return fade*h+far*hill+shoulder*(6+4*sin(d*.028+x*.048)+3*cos(x*.064-d*.013))
 
 func mountain_height(x:float,d:float)->float:
 	var t:=clampf((absf(x)-55)/110,0,1)
@@ -1316,6 +1338,20 @@ func build_gate(d:float,_felt:Material,_roof:Material,_bark:Material,finish:bool
 	lab.modulate=Color("#ffd36a")
 	course.add_child(lab)
 
+func player_tint(n:Node,tint:Color)->void:
+	if n is MeshInstance3D and n.mesh:
+		for i in range(n.mesh.get_surface_count()):
+			var m=n.mesh.surface_get_material(i)
+			if m is StandardMaterial3D and m.albedo_texture:
+				var cloth=ShaderMaterial.new()
+				cloth.shader=preload("res://rider_pbr.gdshader")
+				cloth.set_shader_parameter("coat_tex",m.albedo_texture)
+				cloth.set_shader_parameter("coat_normal",m.normal_texture)
+				cloth.set_shader_parameter("coat_orm",m.roughness_texture)
+				cloth.set_shader_parameter("rider_color",tint)
+				n.set_surface_override_material(i,cloth)
+	for c in n.get_children():player_tint(c,tint)
+
 func build_festival(felt:Material,bark:Material)->void:
 	var red:=mat(Color("#bc292b"))
 	var blue:=mat(Color("#0752a4"))
@@ -1329,8 +1365,10 @@ func build_festival(felt:Material,bark:Material)->void:
 			var xx:float=curve(z)+side*7.85
 			var yy:=height(z)
 			if d<130 or d>LENGTHS[track]-100 or track in [3,4]:
-				var rail:=box(course,Vector3(xx,yy+0.43,-z),Vector3(0.13,0.32,7.5),red if int(d/9)%2==0 else white)
-				rail.rotation.y=-atan2(curve(z+2)-curve(z),2)
+				var start_post:=Vector3(xx,yy+.52,-z)
+				var end_post:=Vector3(curve(z+9)+float(side)*7.85,height(z+9)+.52,-z-9)
+				var rail:=box(course,(start_post+end_post)*.5,Vector3(.11,.21,start_post.distance_to(end_post)+.04),red if int(d/9)%2==0 else white)
+				rail.look_at(end_post,Vector3.UP)
 				box(course,Vector3(xx,yy+0.45,-z),Vector3(0.13,0.9,0.13),bark)
 			if d%36==0:
 				flag(course,Vector3(xx+side*1.0,yy,-z),Color("#cf292d") if int(d/36)%2==0 else Color("#0753b5"))
@@ -1366,7 +1404,8 @@ func build_festival(felt:Material,bark:Material)->void:
 						course.add_child(attendee)
 						var tall:=rng.randf_range(1.55,1.78)
 						Scale.fit(attendee,p,Vector3(0.62,tall,0.42),-side*PI/2+rng.randf_range(-0.23,0.23))
-						set_model_range(attendee,60.0)
+						if not crowd_custom:player_tint(attendee,RIDER_COLORS[(tier*3+j)%4])
+						set_model_range(attendee,85.0)
 
 				for zz in [-7.5,7.5]:
 					box(course,center+Vector3(side*1.4,2.7,zz),Vector3(0.13,5.4,0.13),gold)
@@ -3035,8 +3074,6 @@ func configure_graphics()->void:
 	sky_env.fog_aerial_perspective=.55
 	sky_env.fog_sun_scatter=.12
 	sky_env.fog_sky_affect=.08
-	sun_light.directional_shadow_max_distance=[50.0,95.0,145.0][quality_mode]
-	sun_light.directional_shadow_blend_splits=quality_mode==2
 	sun_light.shadow_enabled=quality_mode>0
 	sun_light.directional_shadow_max_distance=[70.0,135.0,180.0][quality_mode]
 	sun_light.directional_shadow_split_1=.07

@@ -15,7 +15,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
-      - name: Install Godot and export template
+      - name: Install Godot
         run: |
           G=4.4.1-stable
           BASE=https://github.com/godotengine/godot-builds/releases/download/$G
@@ -42,7 +42,7 @@ jobs:
           engine=./Godot_v4.4.1-stable_linux.x86_64
           timeout 240 "$engine" --headless --path native --editor --import
           cp .github/render.gd native/render.gd
-          LIBGL_ALWAYS_SOFTWARE=1 timeout 240 xvfb-run -a "$engine" --path native --resolution 960x540 --script render.gd -- --review 2>&1 | tee render.log
+          LIBGL_ALWAYS_SOFTWARE=1 timeout 240 xvfb-run -a "$engine" --path native --audio-driver Dummy --resolution 960x540 --script render.gd -- --review 2>&1 | tee render.log
           for frame in native/rider.jpg native/road.jpg; do
             echo "$frame"
             base64 -w 4096 "$frame"
