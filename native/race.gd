@@ -1,4 +1,5 @@
 extends Node3D
+const Trail=preload("res://race_obstacles.gd")
 const Camp=preload("res://encampment.gd")
 const Details=preload("res://steppe_details.gd")
 const Horse = preload("res://horse.gd")
@@ -812,6 +813,33 @@ func _ready() -> void:
 			race_step(0.02)
 		print("KHULEG SMOKE: distance=",distance," player=",is_instance_valid(player)," dust=",is_instance_valid(dust)," anim=",player.anim!=null," obstacles=",obstacles.size())
 		get_tree().quit(0 if distance>20 and is_instance_valid(player) and is_instance_valid(dust) and player.anim!=null and obstacles.size()>=80 else 1)
+	if "--trail-test" in OS.get_cmdline_user_args():
+		start()
+		countdown=0.
+		speed=10.
+		var kinds={}
+		for o in hazards:
+			if o.kind=="rock":
+				if absf(o.safe-o.x)<=o.width:
+					get_tree().quit(12)
+					return
+			if kinds.has(o.kind):continue
+			kinds[o.kind]=true
+			distance=o.d-5.5
+			lateral=0.
+			update_guidance()
+			if game_hud.warning.is_empty() or (o.kind in ["log","water"] and game_hud.guidance!="ОДОО ҮСЭР"):
+				get_tree().quit(13)
+				return
+			if o.kind=="rock":
+				lateral=o.safe
+				update_guidance()
+				if game_hud.guidance!="ЗӨВ ЧИГЛЭЛ":
+					get_tree().quit(14)
+					return
+		print("TRAIL TEST ",kinds.keys()," safe lines and jump prompts verified")
+		get_tree().quit(0 if kinds.size()==4 else 15)
+		return
 	if "--jump-test" in OS.get_cmdline_user_args():
 		start()
 		countdown=0
@@ -874,8 +902,10 @@ func build_course() -> void:
 	camera_colliders=0
 	rng.seed=4829+track*719+(race_attempt*227 if not online else race_id*227)
 	river_centers.clear()
-	for rd in range(65,int(LENGTHS[track])-60,32-track*3):
-		if (int(rd/23)+(race_attempt if not online else race_id)%8)%8==3:river_centers.append(float(rd))
+	var course_seed:int=race_id if online else race_attempt
+	var sections=range(65,int(LENGTHS[track])-60,32-track*3)
+	for i in range(sections.size()):
+		if Trail.row_kind(i,course_seed)==3:river_centers.append(float(sections[i]))
 	apply_weather()
 	var ground_colors: Array[Color]=[Color("#74894d"),Color("#b39a66"),Color("#b7d0dc"),Color("#74894d"),Color("#718090")]
 	var road_colors: Array[Color]=[Color("#c1a477"),Color("#d4b389"),Color("#a9b9c5"),Color("#c6a077"),Color("#626b73")]
@@ -1012,29 +1042,44 @@ func build_course() -> void:
 	# water crossings, moving hazards and risky stamina pickups.
 	var water:=ShaderMaterial.new()
 	water.shader=preload("res://water.gdshader")
-	var logmat:=mat(Color("#5c4026"))
-	for d in range(65,int(LENGTHS[track])-60,32-track*3):
-		var section:=(int(d/23)+(race_attempt if not online else race_id)%8)%8
-		var safe_x:= -4.6 if section%2==0 else 4.6
-		if section==0 or section==1 or section==4:
-			for lane in [-5,-2.5,0,2.5,5]:
-				if absf(float(lane)-safe_x)>2.25:
-					var p:=Vector3(curve(d)+lane,height(d)+0.48,-d)
-					var n:=real_rock(p-Vector3(0,0.48,0),Vector3(2.3,1.35,1.9))
-					n.rotation.y=rng.randf_range(0,TAU)
-					obstacles.append({"d":float(d),"x":float(lane),"kind":"rock","node":n,"used":false,"width":1.45})
-		elif section==2 or section==5:
-			var p:=Vector3(curve(d),height(d)+0.26,-d)
-			var n:=real_log(p-Vector3(0,0.26,0),section==5)
-			obstacles.append({"d":float(d),"x":0.0,"kind":"log","node":n,"used":false,"width":8.0})
+	for index in range(sections.size()):
+		var d:int=sections[index]
+		var section:=Trail.row_kind(index,course_seed)
+		var side:int=1 if (index/8+course_seed+track)%2==0 else -1
+		if section==1:side=-side
+		var safe_x:float=4.76*side if section in [0,1] else 0.
+		var anchor=Vector3(curve(d),height(d),-d)
+		if section in [0,1,4]:
+			var lanes=[-5.,-2.5,0.,2.5,5.] if section!=4 else [-5.,-2.5,2.5,5.]
+			for lane in lanes:
+				if absf(lane-safe_x)<2.25:continue
+				var p=Vector3(curve(d)+lane,road_height(d,lane),-d)
+				var n:Node3D
+				if section==1 or section==4:
+					n=Trail.wall(course,p,signi(roundi(safe_x-lane)))
+				else:
+					n=real_rock(p,Vector3(2.22,1.4,1.71))
+					n.rotation.y=rng.randf_range(-.22,.22)
+				set_model_range(n,150.)
+				obstacles.append({"d":float(d),"x":float(lane),"kind":"rock","node":n,"used":false,"width":1.42,"safe":safe_x,"title":"ХАДАН ГАРЦ" if section==0 else "СҮРЛЭН ХААЛГА"})
+			var gate=Trail.cluster(course,anchor)
+			for direction in [-1,1]:Trail.marker(gate,safe_x+direction*(1.34 if section==4 else 1.48),direction,true)
+			set_model_range(gate,148.)
+		elif section in [2,5]:
+			var high:=section==5
+			var n:=real_log(anchor,high)
+			obstacles.append({"d":float(d),"x":0.0,"kind":"log","node":n,"used":false,"width":8.0,"clear":.78 if high else .59,"title":"СҮРЛЭН СААД" if high else "МОДОН СААД"})
 		elif section==3:
 			var n:=build_river(float(d),water)
-			obstacles.append({"d":float(d),"x":0.0,"kind":"water","node":n,"used":false,"width":8.0})
+			obstacles.append({"d":float(d),"x":0.0,"kind":"water","node":n,"used":false,"width":8.0,"clear":.45,"title":"ГОЛЫН ГАРЦ"})
 		elif section==6:
-			var n:=real_rock(Vector3(curve(d),height(d),-d),Vector3(2.85,1.45,2.0))
-			obstacles.append({"d":float(d),"x":0.0,"kind":"moving","node":n,"used":false,"width":1.7})
+			var x:=Trail.rolling_x(0.,d)
+			var n:=Trail.roll(course,anchor+Vector3.RIGHT*x)
+			set_model_range(n,165.)
+			obstacles.append({"d":float(d),"x":x,"kind":"moving","node":n,"used":false,"width":1.20,"title":"ӨНХӨРЧ БУЙ БООДОЛ"})
 		else:
 			var x:=rng.randf_range(-5.4,5.4)
+			safe_x=x
 			var n:=build_boost(Vector3(curve(d)+x,height(d)+0.65,-d))
 			obstacles.append({"d":float(d),"x":x,"kind":"boost","node":n,"used":false,"width":1.05})
 		for i in range(2):
@@ -1275,38 +1320,9 @@ func real_log(p:Vector3,broken:bool=false)->Node3D:
 			Scale.fit(piece,Vector3(-7.3+pitch*(i+0.5),0,0),Vector3(pitch,0,0),0.0,0)
 			set_model_range(piece,145.0)
 		return group
-	var holder:=Node3D.new()
-	course.add_child(holder)
-	holder.position=p
-	# Full-width hurdle has the same footprint as the jump trigger.
-	var dark_bark=Details.wood(Color("#603821"))
-	var rung=Details.wood(Color("#9b603d"))
-	var rope=Details.wood(Color("#cc9c5f"))
-	for side in [-1,1]:
-		var x=6.5*side
-		var upright=Camp.ring(holder,.109,.085,.41,.93,dark_bark)
-		upright.position.x=x
-		upright.position.z=.195
-		upright.rotation.z=side*.095
-		var tip=Camp.ring(holder,.092,.091,.79,.11,rope)
-		tip.position.x=x-side*.036
-		tip.position.z=.195
-		for i in range(3):
-			var band=Camp.ring(holder,.214,.214,.277,.043,rope)
-			band.position.x=x+.066*(i-1)
-			band.rotation.z=PI*.5
-		if broken:
-			var board=Camp.box(holder,Vector3(side*3.69,.49,0),Vector3(7.16,.17,.125),rung)
-			board.rotation.z=side*.058
-	var log_mesh=Camp.ring(holder,.211,.186,.28,14.6,dark_bark)
-	log_mesh.rotation.z=PI*.5
-	for x in [-5.3,-1.64,2.9,5.77]:
-		var stub=Camp.ring(holder,.089,.066,.418,.26,rung)
-		stub.position.x=x
-		stub.rotation.z=sin(x*9)*.77
-		stub.rotation.x=.39
-	set_model_range(holder,150.)
-	return holder
+	var hurdle=Trail.jump(course,p,broken)
+	set_model_range(hurdle,155.)
+	return hurdle
 
 func build_ger(p:Vector3,_felt:Material,_roof:Material,_bark:Material)->void:
 	var custom:=ResourceLoader.exists("res://assets/custom/ger.glb")
@@ -1612,6 +1628,7 @@ func build_ui()->void:
 	emblem.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	emblem.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	col.add_child(emblem)
+	emblem.hide()
 	col.move_child(emblem,1)
 	menu_title.hide()
 	menu_sub=Label.new()
@@ -1630,12 +1647,12 @@ func build_ui()->void:
 	horse_details=Label.new()
 	horse_details.text=HORSE_STATS[horse_variant%5]+"  ·  "+profile.stable.temperament(horse_variant)
 	horse_details.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	horse_details.modulate=Color("#e9bb79")
+	horse_details.modulate=Color("#a1e1d6")
 	col.add_child(horse_details)
 	profile_text=Label.new()
 	profile_text.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	profile_text.add_theme_font_size_override("font_size",15)
-	profile_text.modulate=Color("#e9bb79")
+	profile_text.modulate=Color("#a1e1d6")
 	col.add_child(profile_text)
 	profile_text.hide()
 	build_stable(col)
@@ -1669,14 +1686,16 @@ func build_ui()->void:
 	play_button.custom_minimum_size=Vector2(0,60)
 	play_button.add_theme_font_size_override("font_size",22)
 	var primary:=StyleBoxFlat.new()
-	primary.bg_color=Color("#d4b16a")
+	primary.bg_color=Color("#ff783d")
 	primary.set_corner_radius_all(2)
 	primary.set_border_width_all(2)
-	primary.border_color=Color("#ffe3a0")
+	primary.border_color=Color("#ff9355")
 	play_button.add_theme_stylebox_override("normal",primary)
 	play_button.add_theme_stylebox_override("hover",primary)
 	play_button.add_theme_color_override("font_color",Color("#191511"))
 	play_button.add_theme_color_override("font_hover_color",Color("#191511"))
+	play_button.add_theme_color_override("font_focus_color",Color("#071c23"))
+	play_button.add_theme_stylebox_override("focus",Heritage.style(Color("#ff9856"),Color.WHITE))
 	play_button.pressed.connect(request_start)
 	col.add_child(play_button)
 	replay_button=Button.new()
@@ -1712,7 +1731,7 @@ func build_ui()->void:
 	net_status=Label.new()
 	net_status.text="КАРЬЕР  /  ОНЛАЙН ХОЛБОЛТ"
 	net_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	net_status.modulate=Color("#e9bb79")
+	net_status.modulate=Color("#a1e1d6")
 	col.add_child(net_status)
 	var credits:=Label.new()
 	credits.text="ХҮЛЭГ  •  CUSTOM 3D ASSETS  •  RAINY STUDIO" if ResourceLoader.exists("res://assets/custom/horse.glb") else "Horse & rider: vinish.dev CC BY 4.0  •  Poly Haven / Mint CC0"
@@ -2273,16 +2292,16 @@ func rival_step(h:Node3D,dt:float)->void:
 			for o in group:
 				var ox:float=o.x
 				if o.kind=="moving":
-					ox=sin((clock+maxf(0.0,(near-d)/maxf(v,8.0)))*1.9+o.d)*5.15
+					ox=Trail.rolling_x(clock+maxf(0.0,(near-d)/maxf(v,4.0)),o.d)
 				if absf(float(candidate)-ox)<float(o.get("width",0.95))+0.24:
 					cost+=12.0
 			if cost<best:
 				best=cost
 				target_x=float(candidate)
 		# Jump across full-width hazards, or when a safe lane is unreachable.
-		var travel:float=(near-d)/maxf(v,8.0)
+		var travel:float=(near-d-.8)/maxf(v,4.0)
 		var need_jump:=best>=10.0 or absf(target_x-x)>maxf(0.0,travel)*7.2+0.6
-		if need_jump and travel>0.15 and travel<0.62 and y<=0.01 and stun<=0.0:
+		if need_jump and group[0].kind in ["water","log"] and travel>0.15 and travel<0.55 and y<=0.01 and stun<=0.0:
 			var mistake:=sin(near*0.073+float(h.get_meta("v"))*1.57)>skill
 			jump_now=not mistake
 	var turn:=clampf((target_x-x)*1.25,-1.0,1.0)
@@ -2322,7 +2341,7 @@ func rival_step(h:Node3D,dt:float)->void:
 		if passed.has(i) or o.kind in ["coin","boost"] or o.d<old-0.8 or o.d>d+0.8 or absf(o.x-x)>float(o.get("width",0.95)):
 			continue
 		passed[i]=true
-		var required:=0.45 if o.kind=="water" else (0.65 if o.kind=="log" else 1.30)
+		var required:=Trail.clearance(o)
 		if maxf(prev_y,y)<required:
 			if not hit_this_row:
 				v*=0.78 if o.kind=="water" else 0.27
@@ -2341,6 +2360,34 @@ func rival_step(h:Node3D,dt:float)->void:
 	h.set_meta("ai_energy",e)
 	h.set_meta("ai_turn",turn)
 	h.set_meta("ai_passed",passed)
+
+func update_guidance()->void:
+	game_hud.warning=""
+	game_hud.guidance=""
+	# Choose the nearest complete row, not whichever block is loaded first.
+	for o in hazards:
+		var gap:float=o.d-distance
+		if o.used or gap<=.8:continue
+		var reach=clampf(speed*3.1,22.,44.)
+		if gap>reach:break
+		var eta=(gap-.8)/maxf(speed,1.)
+		var hint=""
+		if o.kind in ["water","log"]:
+			hint="БЭЛДЭХ   /   SPACE"
+			if air>.01:hint="АГААРТ"
+			elif speed<3.:hint="ХУРД НЭМ"
+			elif eta<.57 and eta>.13:hint="ОДОО ҮСЭР"
+			elif eta<=.13:hint="ҮСЭР!"
+		elif o.kind=="moving":
+			var x=Trail.rolling_x(clock+eta,o.d)
+			hint="ЗӨВ ЧИГЛЭЛ" if absf(lateral-x)>1.62 else ("←   ЗҮҮН ТИЙШ" if x>0 else "БАРУУН ТИЙШ   →")
+		else:
+			var diff:float=o.safe-lateral
+			hint="ЗӨВ ЧИГЛЭЛ" if absf(diff)<.9 else ("БАРУУН ТИЙШ   →" if diff>0 else "←   ЗҮҮН ТИЙШ")
+		game_hud.warning="%s   /   %d М"%[o.title,ceili(gap)]
+		game_hud.urgency=gap/reach
+		game_hud.guidance=hint
+		break
 
 func race_step(delta:float)->void:
 	if countdown>0:
@@ -2420,14 +2467,21 @@ func race_step(delta:float)->void:
 			if old<mark and distance>=mark:
 				var split:float=clock-(distance-mark)/speed
 				game_hud.show_split(quarter,split,float(profile.best.get(str(track),0)))
+	var hit_row:float=-10.
 	for o in obstacles:
 		if o.kind=="moving":
-			o.x=sin(clock*1.9+o.d)*5.15
+			o.x=Trail.rolling_x(clock,o.d)
 			o.node.position.x=curve(o.d)+o.x
 			if o.has("camera_body"):o.camera_body.position.x=curve(o.d)+o.x
-			o.node.rotation.z=sin(clock*1.9+o.d)*0.85
+			o.node.rotation.z=-o.x/.77
+			o.node.position.y=road_height(o.d,o.x)+.76
 		if o.used or o.d<old-0.8 or o.d>distance+0.8 or absf(o.x-lateral)>float(o.get("width",0.95)):
 			continue
+		if o.kind=="rock":
+			if hit_row==o.d:continue
+			hit_row=o.d
+			for other in hazards:
+				if other.d==o.d:other.used=true
 		if o.kind=="coin":
 			score+=1
 			energy=minf(100,energy+3)
@@ -2439,13 +2493,13 @@ func race_step(delta:float)->void:
 			notice.text="ЭРЧ ХҮЧ!"
 			boost_count+=1
 			sound.effect("pickup",-7,0.77)
-		elif o.kind=="water" and maxf(prev_air,air)<0.45:
+		elif o.kind=="water" and maxf(prev_air,air)<Trail.clearance(o):
 			speed*=0.78
 			energy=maxf(0,energy-4)
 			penalty=0.55
 			notice.text="ГОЛЫН ГАРЦ"
 			sound.effect("hoof_wet",-6)
-		elif maxf(prev_air,air)<(0.45 if o.kind=="water" else (0.65 if o.kind=="log" else 1.30)):
+		elif maxf(prev_air,air)<(Trail.clearance(o)):
 			speed*=0.27
 			energy=maxf(0,energy-15)
 			penalty=1.8
@@ -2511,18 +2565,7 @@ func race_step(delta:float)->void:
 	progress_bar.value=clampf(distance/LENGTHS[track]*100,0,100)
 	fuel_bar.value=energy
 	difficulty_hint.text=""
-	game_hud.warning=""
-	var nearest:=45.0
-	for o in obstacles:
-		var gap:float=o.d-distance
-		if o.used or gap<=0.8 or gap>=nearest or o.kind not in ["rock","moving","log","water"]:continue
-		var eta:=gap/maxf(speed,1.0)
-		var obstacle_x:float=sin((clock+eta)*1.9+o.d)*5.15 if o.kind=="moving" else o.x
-		if absf(obstacle_x-lateral)>float(o.get("width",0.95))+0.35:continue
-		nearest=gap
-		var hint:="ГОЛЫН ГАРЦ" if o.kind=="water" else ("ҮСРЭХ" if o.kind=="log" else "СААД ТОЙР")
-		if o.kind in ["log","water"] and eta<=0.62 and air<=0.01:hint="ОДОО ҮСЭР!"
-		game_hud.warning="%s  ·  %d м"%[hint,ceili(gap)]
+	update_guidance()
 	record_replay(delta)
 	if distance>=LENGTHS[track]:
 		state="result"
@@ -3005,10 +3048,17 @@ func build_river(d:float,water:Material)->Node3D:
 		Scale.fit(ford,Vector3(curve(d),height(d)-b.size.y*k+0.20,-d),Vector3(19.5,0,0),0,0)
 		set_model_range(ford,180.0)
 	var surface:=PlaneMesh.new()
-	surface.size=Vector2(19.5,6.6)
+	surface.size=Vector2(19.5,5.2)
 	surface.subdivide_width=36
 	surface.subdivide_depth=16
-	mesh_node(group,surface,Vector3(curve(d),height(d)+0.045,-d),water)
+	var wet=mesh_node(group,surface,Vector3(curve(d),height(d)+0.095,-d),water)
+	wet.rotation.x=atan((height(d+1)-height(d-1))*.5)
+	var edge=Trail.cluster(group,Vector3(curve(d),height(d),-d))
+	for side in [-1,1]:
+		for z in [-2.6,2.6]:
+			Trail.marker(edge,7.05*side,side,true)
+			edge.get_child(-1).position.z=z
+	set_model_range(group,180.)
 	return group
 
 func build_boost(p:Vector3)->Node3D:

@@ -14,8 +14,8 @@ var fov_snapshot:float
 var horse_snapshots:Array=[]
 var home_visible:bool
 var panel_visible:bool
-const GOLD=Color("#F5A623")
-const INK=Color("#0D1117")
+const GOLD=Color("#ff8547")
+const INK=Color("#061c25")
 const WHITE=Color("#F7F8FA")
 const CHAPTERS=["I  ·  УНАГАН НУТАГ","II  ·  АЙМГИЙН СОРИЛ","III  ·  АЛТАЙН ДАВАА","IV  ·  ХАНГАЙН СОРИЛ","V  ·  ТӨРИЙН НААДАМ"]
 const STORY=["Нутгийн уяачийн хүлэг анхны наадмын гараанд зогслоо. Эхний гурван байрт орж дараагийн замыг нээ.","Хээр талын тоостой замд хурд, тэсвэр хоёрын аль аль нь хэрэгтэй.","Алтайн цаст даваа, хүнд саадыг давж нутгийнхаа нэрийг дуурсга.","Хангайн бороо, голын ус, бартаат замд хүлгийнхээ хүчийг сорь.","Төрийн их наадам. Таван замын сорилыг давсан хүлэг алтан жолооны төлөө уралдана."]
@@ -58,8 +58,8 @@ func setup(g:Node)->void:
 	curtain.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	block(curtain,Rect2(0,0,1280,62),Color("#0D1117"))
-	block(curtain,Rect2(0,550,1280,170),Color(.051,.067,.09,.94))
+	block(curtain,Rect2(0,0,1280,62),Color("#061c25"))
+	block(curtain,Rect2(0,550,1280,170),Color(.021,.085,.11,.94))
 	curtain_title=caption(curtain,"ХҮЛЭГ",Rect2(64,558,1100,50),36,GOLD)
 	curtain_text=caption(curtain,"",Rect2(64,608,1100,45),22,WHITE)
 	curtain_progress=ProgressBar.new()
@@ -73,6 +73,7 @@ func setup(g:Node)->void:
 	curtain.hide()
 func art(name:String)->Texture2D:
 	if textures.has(name):return textures[name]
+	if name=="hero":return load("res://assets/v28/title_screen.jpg")
 	var im=Image.new()
 	var path="res://art/"+name+".jpg"
 	if FileAccess.file_exists(path) and im.load_jpg_from_buffer(FileAccess.get_file_as_bytes(path))==OK:
@@ -106,10 +107,10 @@ func picture(parent:Control,name:String,r:Rect2)->TextureRect:
 	return n
 func caption(parent:Control,value:String,r:Rect2,px:int=20,color:Color=WHITE)->Label:
 	var n=Label.new()
+	n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	n.text=value
 	n.position=r.position
 	n.size=r.size
-	n.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	n.add_theme_font_size_override("font_size",px)
 	n.add_theme_color_override("font_color",color)
 	n.add_theme_color_override("font_shadow_color",Color(0,0,0,0.9))
@@ -123,15 +124,15 @@ func button(parent:Control,value:String,r:Rect2,action:Callable)->Button:
 	n.position=r.position
 	n.size=r.size
 	n.add_theme_font_size_override("font_size",14)
-	n.add_theme_stylebox_override("normal",boxstyle(Color(.051,.067,.09,.96),Color("#A66B24")))
-	n.add_theme_stylebox_override("hover",boxstyle(Color("#50381B"),GOLD))
-	n.add_theme_stylebox_override("pressed",boxstyle(Color("#795019"),GOLD))
+	n.add_theme_stylebox_override("normal",boxstyle(Color(.021,.085,.11,.96),Color("#47727a")))
+	n.add_theme_stylebox_override("hover",boxstyle(Color("#113d43"),GOLD))
+	n.add_theme_stylebox_override("pressed",boxstyle(Color("#255963"),GOLD))
 	n.pressed.connect(action)
 	parent.add_child(n)
 	return n
 func card(parent:Control,name:String,title:String,sub:String,r:Rect2,action:Callable,locked:bool=false)->void:
 	picture(parent,name,r)
-	block(parent,Rect2(r.position+Vector2(0,r.size.y-42),Vector2(r.size.x,42)),Color(.051,.067,.09,.94))
+	block(parent,Rect2(r.position+Vector2(0,r.size.y-42),Vector2(r.size.x,42)),Color(.021,.085,.11,.94))
 	var b=button(parent,title,Rect2(r.position+Vector2(0,r.size.y-42),Vector2(r.size.x,42)),action)
 	b.disabled=locked
 	b.tooltip_text=sub
@@ -168,12 +169,12 @@ func _process(delta:float)->void:
 		build_showroom()
 		return
 	# No generated photographs: the actual 3D track remains visible in the background.
-	block(gallery,Rect2(568,42,688,140),Color(.051,.067,.09,.91))
+	block(gallery,Rect2(568,42,688,140),Color(.021,.085,.11,.91))
 	block(gallery,Rect2(568,42,688,2),GOLD)
 	if section=="result":
 		caption(gallery,"БАРИА   /   ХҮЛГИЙН АМЖИЛТ",Rect2(590,58,630,36),25,GOLD)
 		caption(gallery,"ХҮЛЭГ: "+game.HORSE_NAMES[game.horse_variant]+"   ·   %.1f сек   ·   %.1f км/ц"%[game.clock,game.peak_speed*3.6],Rect2(590,110,646,60),20)
-		block(gallery,Rect2(568,435,688,242),Color(.051,.067,.09,.94))
+		block(gallery,Rect2(568,435,688,242),Color(.021,.085,.11,.94))
 		caption(gallery,"АМЖИЛТЫН САН  /  %d/6"%game.profile.achievement_count(),Rect2(590,448,646,35),22,GOLD)
 		var achievements:Array=game.profile.achievements()
 		for i in range(achievements.size()):
@@ -181,16 +182,20 @@ func _process(delta:float)->void:
 			caption(gallery,("✓ " if a.progress>=a.goal else "◇ ")+a.title+"  %d/%d"%[a.progress,a.goal],Rect2(590+(i%2)*325,494+(i/2)*52,315,42),15,GOLD if a.progress>=a.goal else WHITE)
 		return
 	caption(gallery,CHAPTERS[game.track]+"  ·  %.1f КМ"%(game.LENGTHS[game.track]/1000),Rect2(590,58,646,35),24,GOLD)
-	caption(gallery,STORY[game.track],Rect2(590,104,646,65),19)
-	block(gallery,Rect2(568,506,688,171),Color(.051,.067,.09,.96))
-	caption(gallery,"ТҮҮХЭН АЯЛАЛ   /   ЗАМ СОНГОХ",Rect2(590,519,646,30),20,GOLD)
+	var desc=STORY[game.track] if section=="career" else "Мод, сүрлэн саадыг үсэрч давна. Хөх ногоон тэмдэгтэй завсраар гарч, өнхөрч буй боодлыг тойроорой."
+	caption(gallery,desc,Rect2(590,100,642,79),16)
+	block(gallery,Rect2(568,506,688,171),Color(.021,.085,.11,.96))
+	caption(gallery,"ЗАМ СОНГОХ",Rect2(590,519,646,30),20,GOLD)
 	for i in range(5):
 		var locked=section=="career" and i>game.unlock
 		var b=button(gallery,"%02d  %s"%[i+1,game.NAMES[i].split(" ")[0]],Rect2(590+i*130,558,120,45),choose_track.bind(i))
 		b.disabled=locked
+		b.clip_text=true
+		if i==game.track:
+			b.add_theme_stylebox_override("normal",boxstyle(Color("#114b52"),Color("#6be6cf")))
 		b.tooltip_text=game.NAMES[i]+(" · ТҮГЖЭЭТЭЙ" if locked else "")
 		if game.profile.best_rank.has(str(i)):
-			b.text+="  ★"+str(game.profile.best_rank[str(i)])
+			b.add_theme_color_override("font_color",Color("#8ff4db"))
 			b.tooltip_text+="  ·  Шилдэг байр "+str(game.profile.best_rank[str(i)])
 	caption(gallery,"ЭХНИЙ 3 БАЙРТ ОРЖ БҮЛЭГ НЭЭ  ·  ◆ "+str(game.profile.tokens)+"  ·  АМЖИЛТ "+str(game.profile.achievement_count())+"/6",Rect2(590,624,646,35),14,GOLD)
 func build_showroom()->void:
@@ -199,7 +204,7 @@ func build_showroom()->void:
 	var body_y:float=135
 	var body_h:float=390 if full_showroom else 365
 	var controls_y:float=535 if full_showroom else 510
-	block(gallery,Rect2(x-22,30,w+44,660),Color("#0D1117"))
+	block(gallery,Rect2(x-22,30,w+44,660),Color("#061c25"))
 	block(gallery,Rect2(x-22,30,w+44,2),GOLD)
 	caption(gallery,"ХҮЛЭГ   /   МОРИН САН",Rect2(x,45,w-185,35),24,GOLD)
 	button(gallery,"БУЦАХ" if full_showroom else "БҮТЭН ДЭЛГЭЦ",Rect2(x+w-160,43,160,35),toggle_full_showroom)
@@ -305,9 +310,9 @@ func skip_intro()->void:
 	horse_snapshots.clear()
 func loading(i:int)->void:
 	intro_active=false
-	curtain_art.hide()
+	curtain_art.show()
 	shade.show()
-	shade.color=Color(0.015,0.04,0.03,0.94)
+	shade.color=Color(.01,.05,.07,.28)
 	curtain_art.scale=Vector2.ONE
 	curtain_art.modulate.a=1
 	curtain_title.text=CHAPTERS[i]

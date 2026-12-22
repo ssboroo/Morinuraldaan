@@ -119,7 +119,7 @@ func _ready()->void:
 	speed_lines.set_shader_parameter("intensity",0.0)
 	overlay.material=speed_lines
 	add_child(overlay)
-	serif=preload("res://front_art.gd").typeface(900,.14)
+	serif=preload("res://front_art.gd").typeface(900)
 	sans=Heritage.action_font()
 
 func label(s:String,p:Vector2,px:int,c:Color=Color("#f5f1e8"),face:Font=null)->void:
@@ -150,7 +150,7 @@ func layout_hud()->void:
 	var w=size.x
 	var h=size.y
 	var show_data=start_count<=0
-	var boxes=[Rect2(24,23,194,67),Rect2(w*.5-216,23,432,67),Rect2(w-274,23,188,46),Rect2(24,h-175,113,151),Rect2(w-192,h-192,168,168)]
+	var boxes=[Rect2(24,23,194,67),Rect2(w*.5-216,23,432,67),Rect2(w-304,23,218,46),Rect2(24,h-175,113,151),Rect2(w-192,h-192,168,168)]
 	for i in range(glass_panels.size()):
 		var rect:Rect2=boxes[i]
 		glass_panels[i].position=rect.position
@@ -206,11 +206,11 @@ func _draw()->void:
 	for t in display_markers:draw_circle(Vector2(cx-195+390*t,71),2.8,white)
 	draw_circle(Vector2(cx-195+390*display_progress,71),6,INK)
 	draw_circle(Vector2(cx-195+390*display_progress,71),4.5,gold)
-	diamond(Vector2(w-253,46),7,gold)
-	label("ШАГАЙ",Vector2(w-238,50),11,GRAY)
-	label(str(tokens),Vector2(w-190,52),17,white)
-	label("ЭРЧ",Vector2(w-151,50),11,MINT)
-	label("×%d"%boost_count,Vector2(w-119,52),16,white)
+	diamond(Vector2(w-283,46),7,gold)
+	label("ШАГАЙ",Vector2(w-268,50),11,GRAY)
+	label(str(tokens),Vector2(w-211,52),17,white)
+	label("ЭРЧ",Vector2(w-159,50),11,MINT)
+	label("×%d"%boost_count,Vector2(w-126,52),16,white)
 	var dial=Vector2(w-108,h-108)
 	draw_circle(dial,84,PLATE,true,-1,true)
 	for n in range(19):
@@ -220,7 +220,7 @@ func _draw()->void:
 	centered("КМ/Ц",dial.x,dial.y+23,12,GRAY)
 	centered("ТАМИР  %d%%"%roundi(display_energy),dial.x,dial.y+49,12,stamina_ring.tint_progress)
 	var gait_name={"Idle":"ЗОГСОО","Walk":"АЛХАА","Trot":"ШОГШОО","Gallop":"ДАВХИЛ","Canter":"ХАТИРАА"}.get(gait,"ДАВХИЛ")
-	centered("ҮСРЭЛТ" if jumping else ("ХУРД" if boost_state else gait_name),dial.x,dial.y-32,12,gold)
+	centered("ҮСРЭЛТ" if jumping else ("ХУРД" if boost_state else gait_name),dial.x,dial.y-36,12,gold)
 	var route=PackedVector2Array()
 	for i in range(81):
 		var x=clampf(route_offsets[i]*.62,-39.,39.) if route_offsets.size()==81 else 0.
@@ -243,6 +243,6 @@ func _draw()->void:
 		centered(warning,cx,anchor+24,15,white)
 		centered(guidance,cx,anchor+51,19,col)
 		draw_rect(Rect2(cx-150,anchor+66,300*clampf(1.-urgency,0.,1.),4),col)
-	elif Input.is_physical_key_pressed(KEY_TAB):
-		draw_rect(Rect2(cx-205,h-69,410,39),PLATE)
-		centered("%d FPS    /    %d МОРЬ    /    %s"%[Engine.get_frames_per_second(),racers,weather_name],cx,h-43,15,white)
+	if Input.is_physical_key_pressed(KEY_TAB):
+		draw_rect(Rect2(cx-205,h-44,410,35),PLATE)
+		centered("%d FPS    /    %d МОРЬ    /    %s"%[Engine.get_frames_per_second(),racers,weather_name],cx,h-21,15,white)

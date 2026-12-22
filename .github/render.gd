@@ -27,6 +27,9 @@ func capture():
 	g.camera.look_at(g.exploration.mount.position+Vector3(0,1,-6))
 	g.camera.fov=52
 	await frame("camp")
+	g.screen.show()
+	await frame("explore")
+	g.screen.hide()
 	g.exploration.live_world.tick(.2)
 	var flock=g.exploration.live_world.animals
 	var center=flock[12].node.position
@@ -74,9 +77,10 @@ func capture():
 	for o in g.hazards:
 		if seen.has(o.kind):continue
 		seen[o.kind]=true
-		g.distance=o.d-15.
+		g.distance=o.d-14.
 		g.speed=11.
 		g.lateral=0.
+		g.gameplay_camera.deactivate(g.camera)
 		for rival in g.rivals:rival.hide()
 		for i in range(16):
 			g.race_step(1./60.)

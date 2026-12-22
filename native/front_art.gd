@@ -15,13 +15,13 @@ static func typeface(weight:int=700,lean:float=0.0)->Font:
 	sys.font_weight=weight
 	var f=FontVariation.new()
 	f.base_font=sys
-	f.variation_transform=Transform2D(Vector2(1,0),Vector2(-lean,1),Vector2.ZERO)
+	f.variation_transform=Transform2D(Vector2(1,lean),Vector2(0,1),Vector2.ZERO)
 	return f
 func mount(parent:Control,small:bool)->void:
 	compact=small
 	heavy=typeface(800)
 	regular=typeface(600)
-	logo=typeface(950,.19)
+	logo=typeface(950)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	size=Vector2(1280,720)
 	parent.add_child(self)
@@ -45,17 +45,20 @@ func fit(parent:Control)->void:
 func text_at(s:String,x:float,y:float,px:int,c:Color,font:Font)->void:
 	draw_string(font,Vector2(x,y),s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,c)
 func _draw()->void:
-	for i in range(84):
-		var f=i/84.
-		draw_rect(Rect2(-1500+i*26, -600,27,2000),Color(.01,.063,.081,.71*(1.-smoothstep(.70,1.,f))))
-	for i in range(70):
-		draw_rect(Rect2(-1500,520+3*i,4300,3.1),Color(.007,.034,.047,.86*pow(i/70.,1.7)))
+	var deep=Color(.01,.063,.081,.68)
+	var clear=Color(deep,0)
+	draw_rect(Rect2(-1800,-1000,1890,2800),deep)
+	draw_polygon([Vector2(90,-1000),Vector2(607,-1000),Vector2(607,1800),Vector2(90,1800)],[deep,clear,clear,deep])
+	var shade=Color(.007,.034,.047,.85)
+	draw_polygon([Vector2(-1800,510),Vector2(3100,510),Vector2(3100,726),Vector2(-1800,726)],[Color(shade,0),Color(shade,0),shade,shade])
 	var top=55 if compact else 94
 	for i in range(3):
 		var p=Vector2(76+i*9,top)
 		draw_colored_polygon([p,p+Vector2(6,0),p+Vector2(-1,15),p+Vector2(-7,15)],FIRE)
 	text_at("М О Р И Н   У Р А Л Д А А Н",117,top+14,14,PAPER,heavy)
-	text_at("ХҮЛЭГ",57,top+(99 if compact else 132),104 if compact else 126,PAPER,logo)
+	draw_set_transform_matrix(Transform2D(Vector2(1,0),Vector2(-.16,1),Vector2(63,top+(99 if compact else 132))))
+	text_at("ХҮЛЭГ",0,0,98 if compact else 116,PAPER,logo)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 	var edge=192 if compact else 267
 	draw_line(Vector2(72,edge),Vector2(424,edge),Color(PAPER,.35),1)
 	draw_line(Vector2(72,edge),Vector2(131,edge),FIRE,3)
@@ -63,7 +66,7 @@ func _draw()->void:
 	draw_line(Vector2(72,647),Vector2(1208,647),Color(PAPER,.32),1)
 	text_at("↑  ↓    Шилжих       ENTER    Сонгох",72,684,15,PAPER,regular)
 	if compact:text_at("ESC    Буцах",408,684,15,PAPER,regular)
-	text_at("МОНГОЛ   /   НААДАМ",982,684,14,PAPER,heavy)
+	text_at("МОНГОЛ   /   НААДАМ",950,684,14,PAPER,heavy)
 
 class Action extends Button:
 	var face:Font

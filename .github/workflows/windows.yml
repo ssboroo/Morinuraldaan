@@ -45,7 +45,7 @@ jobs:
           mkdir -p dist
           engine=./Godot_v4.4.1-stable_linux.x86_64
           timeout 240 "$engine" --headless --path native --editor --import
-          for test in smoke jump title package field; do
+          for test in smoke jump title package field trail; do
             timeout 90 "$engine" --headless --path native -- "--$test-test" 2>&1 | tee "$test.log"
             if grep -E 'SCRIPT ERROR:|^ERROR:' "$test.log"; then exit 1; fi
           done
@@ -83,7 +83,7 @@ jobs:
           $hash = (Get-FileHash Khuleg-Windows-x64.zip).Hash
           if ($hash -ne ((Get-Content SHA256SUMS.txt) -split ' ')[0]) { throw 'Checksum mismatch' }
           Expand-Archive Khuleg-Windows-x64.zip game
-          foreach ($test in 'package','smoke','jump','field') {
+          foreach ($test in 'package','smoke','jump','field','trail') {
             $log = Join-Path $PWD "$test.log"
             $proc = Start-Process -PassThru -FilePath .\game\Khuleg.exe -ArgumentList "--headless --log-file `"$log`" -- --$test-test"
             if (!$proc.WaitForExit(90000)) { $proc.Kill(); throw "Timeout $test" }
@@ -105,4 +105,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum -c SHA256SUMS.txt
-          gh release create "windows-1.0.$GITHUB_RUN_NUMBER" Khuleg-Windows-x64.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Хүлэг • Windows x64 • 1.0.$GITHUB_RUN_NUMBER" --notes "ZIP файлыг бүхэлд нь задлаад Khuleg.exe-г ажиллуулна. Тохиргоо → Наадам → 50 эсвэл 100 морь. Tab — FPS. F11 — бүтэн дэлгэц. Дижитал гарын үсэггүй хувилбар."
+          gh release create "windows-1.0.$GITHUB_RUN_NUMBER" Khuleg-Windows-x64.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title "Хүлэг • Windows x64 • 1.0.$GITHUB_RUN_NUMBER" --notes "ZIP файлыг бүхэлд нь задлаад Khuleg.exe-г ажиллуулна. Шинэ нүүр зураг, цэс, хурд ба тамирын заалт, тойрох гарц, үсрэх дохио нэмэв. Тохиргоо → Наадам → 50 эсвэл 100 морь. Tab — FPS. F11 — бүтэн дэлгэц. Дижитал гарын үсэггүй хувилбар."
