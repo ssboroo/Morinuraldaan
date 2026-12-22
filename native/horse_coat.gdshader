@@ -24,8 +24,10 @@ void fragment(){
 	float peak=max(pigment.r,max(pigment.g,pigment.b));
 	float tone=pow(max(.001,peak),.34);
 	vec3 base=mix(dye.rgb,vec3(.08,.034,.018),.06)*shade;
-	base*=mix(vec3(.16),vec3(.79,.94,.87),tone);
+	base*=mix(vec3(.16),mix(vec3(.79,.94,.87),vec3(.945,.827,.92),smoothstep(.36,.73,dye.g)),tone);
 	base*=mix(vec3(1.),pigment/max(.001,peak),.22);
+	float pale=smoothstep(.41,.75,dye.g);
+	base=mix(base,vec3(dot(base,vec3(.4,.4,.2)))*vec3(1.11,1.,.89),pale*.5);
 	float socks=1.-smoothstep(.28,.72,local_y);
 	base=mix(base,base*.26+vec3(.013,.011,.01),socks*.91);
 	float hair=sin(UV.x*1470.+sin(UV.y*470.)*2.1+UV.y*717.);

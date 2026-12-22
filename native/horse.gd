@@ -364,7 +364,8 @@ func update_reins()->void:
 					band.scale.y=diff.length()
 				fittings[i].position=mid
 				fittings[i].scale=Vector3.ONE*.044
-		var middle:=(a+b)*0.5+Vector3(0,-0.048,0)
+		var middle:=(a+b)*0.5+Vector3(side*.059,-0.048,0)
+		if not user_horse:middle.x=side*maxf(absf(middle.x),.211*size)
 		for j in range(2):
 			var start:=a if j==0 else middle
 			var finish:=middle if j==0 else b

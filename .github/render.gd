@@ -22,8 +22,8 @@ func capture():
 	g.exploration.live_world.tick(.2)
 	var flock=g.exploration.live_world.animals
 	var center=flock[12].node.position
-	g.camera.position=center+Vector3(2.85,1.49,-3.2)
-	g.camera.look_at(center+Vector3(0,.61,0))
+	g.camera.position=center+Vector3(-3.72,1.28,3.05)
+	g.camera.look_at(center+Vector3(.67,.58,0))
 	g.camera.fov=36
 	await frame("herd")
 	g.end_exploration()
