@@ -11,6 +11,14 @@ func capture():
 	root.add_child(g)
 	g.set_physics_process(false)
 	g.set_process(false)
+	g.show_startup(true)
+	await frame("title")
+	g.startup.activate(0)
+	await create_timer(.80).timeout
+	await frame("menu")
+	g.open_gold_section(1)
+	await frame("quick")
+	g.show_home()
 	g.screen.hide()
 	g.camera.current=true
 	g.state="menu"
@@ -62,4 +70,19 @@ func capture():
 		g._process(1./60.)
 	await physics_frame
 	await frame("gameplay")
+	var seen={}
+	for o in g.hazards:
+		if seen.has(o.kind):continue
+		seen[o.kind]=true
+		g.distance=o.d-15.
+		g.speed=11.
+		g.lateral=0.
+		for rival in g.rivals:rival.hide()
+		for i in range(16):
+			g.race_step(1./60.)
+			g.place_camera(1./60.)
+			g.game_hud._process(1./60.)
+		await physics_frame
+		await frame(o.kind)
+		if seen.size()==4:break
 	quit()

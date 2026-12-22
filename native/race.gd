@@ -146,7 +146,7 @@ var menu_back:Button
 var menu_section:="home"
 var settings_box:VBoxContainer
 var menu_font:Font
-var menu_gold:=Color("#F5A623")
+var menu_gold:=Color("#ff783d")
 var home_buttons:Array[Button]=[]
 var home_index:=1
 var section_controls:Array[Control]=[]
@@ -1526,8 +1526,9 @@ func build_ui()->void:
 	pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	pause_button.offset_left=-74
 	pause_button.offset_right=-25
-	pause_button.offset_top=112
-	pause_button.offset_bottom=150
+	pause_button.offset_top=24
+	pause_button.offset_bottom=68
+	pause_button.theme=Heritage.create()
 	pause_button.pressed.connect(toggle_pause)
 	root.add_child(pause_button)
 	pause_button.hide()
@@ -1555,10 +1556,10 @@ func build_ui()->void:
 	root.add_child(difficulty_hint)
 	notice=Label.new()
 	notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	notice.position+=Vector2(-230,140)
+	notice.position+=Vector2(-230,111)
 	notice.size=Vector2(460,90)
 	notice.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	notice.add_theme_font_size_override("font_size",42)
+	notice.add_theme_font_size_override("font_size",25)
 	notice.add_theme_color_override("font_shadow_color",Color("#16342b"))
 	notice.add_theme_constant_override("shadow_offset_y",3)
 	root.add_child(notice)
@@ -1573,10 +1574,10 @@ func build_ui()->void:
 	panel=PanelContainer.new()
 	panel.custom_minimum_size=Vector2(510,0)
 	var style:=StyleBoxFlat.new()
-	style.bg_color=Color(.051,.067,.09,.20)
-	style.border_color=Color("#F5A623")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(0)
+	style.bg_color=Color(.017,.077,.101,.84)
+	style.border_color=Color("#ff783d")
+	style.border_width_left=4
+	style.set_corner_radius_all(4)
 	style.content_margin_left=40
 	style.content_margin_right=40
 	style.content_margin_top=18
@@ -1587,8 +1588,8 @@ func build_ui()->void:
 	col.add_theme_constant_override("separation",5)
 	panel.add_child(col)
 	var eyebrow:=Label.new()
-	eyebrow.text="ХҮЛЭГ  /  LEGACY OF THE STEPPE"
-	eyebrow.modulate=Color("#e9bb79")
+	eyebrow.text="Х Ү Л Э Г     /     Н А А Д А М"
+	eyebrow.modulate=Color("#ff914f")
 	eyebrow.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(eyebrow)
 	menu_title=Label.new()
@@ -1809,78 +1810,48 @@ ESC  Түр зогсоох   /   V  Камер"
 	for b in root.find_children("*","Button",true,false):attach_hover(b)
 	get_tree().node_added.connect(func(n:Node):
 		if n is Button:call_deferred("maybe_attach_hover",n))
-	home_bg.hide()
 	show_home()
 
 func build_gold_home(root:Control)->void:
 	home=MainMenu.instantiate()
 	root.add_child(home)
 	home.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	home_bg=TextureRect.new()
-	home_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	home_bg.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	home_bg.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	home_bg.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	home_bg.texture=load("res://gold_menu.jpg")
-	home.add_child(home_bg)
-	home_bg.hide()
-	var glass=Heritage.glass(.80)
-	glass.position=Vector2(24,20)
-	glass.size=Vector2(470,680)
-	home.add_child(glass)
-	var brand:=TextureRect.new()
-	brand.texture=load("res://brand.png")
-	brand.position=Vector2(43,22)
-	brand.size=Vector2(420,215)
-	brand.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-	brand.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	brand.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	home.add_child(brand)
-	var menu:=VBoxContainer.new()
-	menu.position=Vector2(48,240)
-	menu.size=Vector2(410,335)
-	menu.add_theme_constant_override("separation",5)
-	home.add_child(menu)
-	var words:=["ТҮҮХЭН АЯЛАЛ","УРАЛДААН ЭХЛҮҮЛЭХ","ОНЛАЙН УРАЛДААН","МОРЬ СОНГОХ  /  ДЭЛГҮҮР","ТОХИРГОО","ГАРАХ","ТАЛ НУТАГ  /  АЯЛАХ"]
+	var art=Startup.Front.new()
+	art.mount(home,true)
+	home_bg=art.background
+	var words=["УЯАЧИЙН ЗАМ","ШУУД УРАЛДАХ","НАЙЗУУДТАЙ ТОГЛОХ","АДУУНЫ АЖ АХУЙ","ТОХИРГОО","ГАРАХ","ТАЛААР АЯЛАХ"]
 	for i in range(words.size()):
-		var b:=Button.new()
-		b.text=words[i]
-		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size=Vector2(390,44)
-		b.add_theme_font_override("font",menu_font)
-		b.add_theme_font_size_override("font_size",26)
-		b.add_theme_color_override("font_color",Color("#f5f1e8"))
-		b.add_theme_color_override("font_hover_color",menu_gold)
-		b.add_theme_color_override("font_focus_color",menu_gold)
+		var row=HOME_ORDER.find(i)
+		var slot=Control.new()
+		slot.position=Vector2(73,240+row*50)
+		slot.size=Vector2(354,46)
+		art.add_child(slot)
+		var b=Startup.Front.Action.new()
+		b.init(words[i],row+1,true)
 		b.pressed.connect(open_gold_section.bind(i))
 		b.focus_entered.connect(func():home_index=i)
-		var slot=Control.new()
-		slot.custom_minimum_size=Vector2(410,44)
-		menu.add_child(slot)
 		slot.add_child(b)
-		b.position=Vector2.ZERO
-		b.size=Vector2(410,44)
 		home_slots.append(slot)
 		home_buttons.append(b)
-	for i in range(HOME_ORDER.size()):menu.move_child(home_slots[HOME_ORDER[i]],i)
-	var footer:=Label.new()
-	footer.text="ENTER   Сонгох     ·     ↑ ↓   Шилжих     ·     ESC   Буцах"
-	footer.position=Vector2(55,680)
-	footer.add_theme_font_size_override("font_size",14)
-	footer.modulate=Color("#e0cdac")
-	home.add_child(footer)
-	var edition:=Label.new()
-	edition.text="LIVING MONGOLIA  /  V28"
-	edition.position=Vector2(1005,28)
-	edition.add_theme_font_size_override("font_size",15)
-	edition.modulate=menu_gold
-	home.add_child(edition)
-	var cinematic:=Button.new()
-	cinematic.text="▶   НЭЭЛТИЙН КИНО"
-	cinematic.position=Vector2(56,630)
-	cinematic.size=Vector2(310,42)
+	var cinematic=Button.new()
+	cinematic.text="▷   НЭЭЛТИЙН КИНО"
+	cinematic.position=Vector2(73,598)
+	cinematic.size=Vector2(228,36)
+	cinematic.theme=Heritage.create()
+	cinematic.add_theme_font_size_override("font_size",15)
 	cinematic.pressed.connect(func():presentation.play_intro())
-	home.add_child(cinematic)
+	art.add_child(cinematic)
+	var flag=TextureRect.new()
+	flag.texture=Startup.national_flag()
+	flag.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	flag.size=Vector2(47,23.5)
+	flag.position=Vector2(1159,664)
+	art.add_child(flag)
+	var nav=HOME_ORDER.map(func(i):return home_buttons[i])
+	nav.append(cinematic)
+	for j in range(nav.size()):
+		nav[j].focus_neighbor_bottom=nav[(j+1)%nav.size()].get_path()
+		nav[j].focus_neighbor_top=nav[(j+nav.size()-1)%nav.size()].get_path()
 
 func show_home()->void:
 	if is_instance_valid(finish_board):finish_board.dismiss()
@@ -2200,7 +2171,7 @@ func _input(event:InputEvent)->void:
 			elif state=="result" or (state=="menu" and menu_section!="home"):
 				show_home()
 			elif state=="menu" and menu_section=="home" and is_instance_valid(startup):startup.reopen()
-		elif event.keycode==KEY_ENTER and state=="menu" and menu_section=="home":
+		elif event.keycode==KEY_ENTER and state=="menu" and menu_section=="home" and get_viewport().gui_get_focus_owner() in home_buttons:
 			open_gold_section(home_index)
 			get_viewport().set_input_as_handled()
 

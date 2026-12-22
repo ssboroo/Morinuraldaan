@@ -1,5 +1,5 @@
 extends Control
-## Branded title: original approved illustration with real keyboard/mouse actions.
+const Front=preload("res://front_art.gd")
 var game:Node
 var design:Control
 var studio:TextureRect
@@ -24,30 +24,17 @@ func setup(g:Node,skip_splash:bool=false)->void:
 	black.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(black)
 	black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	design=Control.new()
-	design.size=ART_SIZE
-	design.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	add_child(design)
-	title=texture(image_file("res://assets/v28/title_screen.jpg"),Rect2(Vector2.ZERO,ART_SIZE))
-	design.add_child(title)
-	flag=texture(national_flag(),Rect2(992,305,155,77.5))
-	flag.flip_h=true
-	flag.pivot_offset=Vector2(155,0)
-	flag.rotation=-.22
-	var cloth=ShaderMaterial.new()
-	cloth.shader=preload("res://title_flag.gdshader")
-	flag.material=cloth
+	var art=Front.new()
+	art.mount(self,false)
+	design=art
+	title=art.background
+	flag=texture(national_flag(),Rect2(1159,664,47,23.5))
 	design.add_child(flag)
 	for i in range(4):
-		var b=Button.new()
-		b.position=Vector2(483, [408,470,520,570][i])
-		b.size=Vector2(306,45)
+		var b=Front.Action.new()
+		b.init(["ТОГЛОХ","ТОХИРГОО","АМЖИЛТ","ГАРАХ"][i],i+1)
+		b.position=Vector2(73,321+i*66)
 		b.name=["Play","Settings","Achievements","Quit"][i]
-		b.tooltip_text=["ТОГЛОХ","ТОХИРГОО","АМЖИЛТ","ГАРАХ"][i]
-		b.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
-		b.add_theme_stylebox_override("hover",highlight())
-		b.add_theme_stylebox_override("pressed",highlight())
-		b.add_theme_stylebox_override("focus",highlight())
 		b.pressed.connect(activate.bind(i))
 		design.add_child(b)
 		buttons.append(b)
@@ -55,16 +42,17 @@ func setup(g:Node,skip_splash:bool=false)->void:
 		buttons[i].focus_neighbor_top=buttons[(i+3)%4].get_path()
 		buttons[i].focus_neighbor_bottom=buttons[(i+1)%4].get_path()
 	studio=texture(image_file("res://assets/v28/studio_splash.jpg"),Rect2(Vector2.ZERO,ART_SIZE))
-	design.add_child(studio)
+	add_child(studio)
+	studio.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	studio.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	studio.modulate.a=0
 	game.home.hide()
 	game.panel.hide()
-	resized.connect(fit)
-	fit()
+
 	if skip_splash:show_title()
 	else:
 		for b in buttons:b.hide()
-		title.hide()
+		design.hide()
 		flag.hide()
 		# Fade up the provided studio mark before the first interactive screen.
 		create_tween().tween_property(studio,"modulate:a",1.0,.65)
@@ -77,23 +65,10 @@ func texture(tex:Texture2D,r:Rect2)->TextureRect:
 	n.size=r.size
 	n.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return n
-func fit()->void:
-	var amount=minf(size.x/ART_SIZE.x,size.y/ART_SIZE.y)
-	design.scale=Vector2.ONE*amount
-	design.position=(size-ART_SIZE*amount)*.5
-func highlight()->StyleBoxFlat:
-	var s=StyleBoxFlat.new()
-	s.bg_color=Color(1,.65,.12,.10)
-	s.border_color=Color("#f5c66b")
-	s.set_border_width_all(2)
-	s.set_corner_radius_all(8)
-	s.shadow_color=Color(1,.60,.05,.55)
-	s.shadow_size=6
-	return s
 func _process(dt:float)->void:
 	if not visible or not splash_active:return
 	splash_time+=dt
-	if splash_time>2.20 and not shown:
+	if splash_time>1.12 and not shown:
 		shown=true
 		var tween=create_tween()
 		tween.tween_property(studio,"modulate:a",0.0,.45)
@@ -101,12 +76,16 @@ func _process(dt:float)->void:
 func show_title()->void:
 	splash_active=false
 	studio.hide()
-	title.show()
+	design.show()
 	flag.show()
 	for b in buttons:b.show()
 	buttons[0].grab_focus()
 func _input(event:InputEvent)->void:
 	if not visible:return
+	if is_instance_valid(achievements) and event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+		reopen()
+		get_viewport().set_input_as_handled()
+		return
 	if splash_active and ((event is InputEventKey and event.pressed and not event.echo) or (event is InputEventMouseButton and event.pressed)):
 		if splash_time>.35:
 			show_title()
@@ -126,13 +105,13 @@ func show_achievements()->void:
 	if is_instance_valid(achievements):achievements.queue_free()
 	for b in buttons:b.hide()
 	achievements=PanelContainer.new()
-	achievements.position=Vector2(375,370)
-	achievements.size=Vector2(530,310)
+	achievements.position=Vector2(62,311)
+	achievements.size=Vector2(476,317)
 	var panel_style=StyleBoxFlat.new()
 	panel_style.bg_color=Color(.024,.044,.066,.97)
-	panel_style.border_color=Color("#f5c66b")
-	panel_style.set_border_width_all(2)
-	panel_style.set_corner_radius_all(9)
+	panel_style.border_color=Color("#ff8748")
+	panel_style.border_width_left=4
+	panel_style.set_corner_radius_all(3)
 	panel_style.content_margin_left=24
 	panel_style.content_margin_right=24
 	panel_style.content_margin_top=18
@@ -144,12 +123,12 @@ func show_achievements()->void:
 	var header=Label.new()
 	header.text="АМЖИЛТЫН САН  ·  %d/6"%game.profile.achievement_count()
 	header.add_theme_font_size_override("font_size",24)
-	header.modulate=Color("#f5c66b")
+	header.modulate=Color("#ff8748")
 	list.add_child(header)
 	for a in game.profile.achievements():
 		var line=Label.new()
 		line.text="%s   %d / %d"%[a.title,a.progress,a.goal]
-		line.add_theme_font_size_override("font_size",18)
+		line.add_theme_font_size_override("font_size",16)
 		list.add_child(line)
 	var back=Button.new()
 	back.text="БУЦАХ"

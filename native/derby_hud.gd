@@ -10,8 +10,7 @@ var display_speed:float=0
 var display_progress:float=0
 var display_energy:float=100
 var display_markers:Array[float]=[]
-var telemetry_timer:float=0
-var telemetry_tween:Tween
+var fresh=true
 var boost_tween:Tween
 var boost_state=false
 var speed_lines:ShaderMaterial
@@ -28,11 +27,13 @@ func show_split(quarter:int,seconds:float,best:float)->void:
 func reset_display()->void:
 	split_until=0.0
 	split_text=""
-	if telemetry_tween:telemetry_tween.kill()
+	fresh=true
 	display_speed=0
 	display_progress=0
 	display_energy=100
 	display_markers.clear()
+	marker_data.clear()
+	warning=""
 	set_boost(false)
 func set_boost(value:bool)->void:
 	if boost_state==value or not speed_lines:return
@@ -44,21 +45,17 @@ func set_boost(value:bool)->void:
 		speed_lines.set_shader_parameter("intensity",v),boost_intensity,1.0 if value else 0.0,.18 if value else .4)
 func _process(dt:float)->void:
 	if not visible:return
+	var k=1.0 if fresh else 1.0-exp(-15.*dt)
+	display_speed=lerpf(display_speed,speed,k)
+	display_progress=lerpf(display_progress,progress,k)
+	display_energy=lerpf(display_energy,energy,k)
+	var reset=display_markers.size()!=marker_data.size()
+	if reset:display_markers.resize(marker_data.size())
+	for i in range(marker_data.size()):
+		display_markers[i]=marker_data[i] if reset else lerpf(display_markers[i],marker_data[i],k)
+	fresh=start_count>0
 	layout_hud()
-	telemetry_timer+=dt
-	if telemetry_timer<.10:return
-	telemetry_timer=0
-	if telemetry_tween:telemetry_tween.kill()
-	telemetry_tween=create_tween().set_parallel(true)
-	telemetry_tween.tween_property(self,"display_speed",speed,.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	telemetry_tween.tween_property(self,"display_progress",progress,.16)
-	telemetry_tween.tween_property(self,"display_energy",energy,.16)
-	var from:Array[float]=display_markers.duplicate()
-	var dest:Array[float]=marker_data.duplicate()
-	if from.size()!=dest.size():from=dest.duplicate()
-	telemetry_tween.tween_method(func(v:float):
-		display_markers.clear()
-		for i in range(dest.size()):display_markers.append(lerpf(from[i],dest[i],v)),0.0,1.0,.16)
+	queue_redraw()
 
 var portrait:Texture2D
 var rank_flash:=0.0
@@ -78,7 +75,13 @@ var warning:=""
 var boost_count:=0
 var marker_data:Array[float]=[]
 var route_offsets:Array[float]=[]
-var gold:=Color("#F5A623")
+var urgency=1.
+var guidance=""
+var gold:=Color("#ff783d")
+const MINT=Color("#70f5db")
+const INK=Color("#061923")
+const PLATE=Color("#061923dd")
+const GRAY=Color("#b8d4da")
 var white:=Color("#f5f1e8")
 var muted:=Color("#e1dfd1")
 var serif:Font=ThemeDB.fallback_font
@@ -86,7 +89,9 @@ var sans:Font=ThemeDB.fallback_font
 func _ready()->void:
 	theme=Heritage.create()
 	for i in range(5):
-		var g=Heritage.glass(.78)
+		var g=ColorRect.new()
+		g.color=PLATE
+		g.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		g.show_behind_parent=true
 		add_child(g)
 		glass_panels.append(g)
@@ -103,8 +108,8 @@ func _ready()->void:
 	track_bar.add_theme_stylebox_override("background",bg)
 	track_bar.add_theme_stylebox_override("fill",fill)
 	add_child(track_bar)
-	speed_ring=make_ring(198,9,54)
-	stamina_ring=make_ring(163,7,100)
+	speed_ring=make_ring(158,7,54)
+	stamina_ring=make_ring(138,4,100)
 	var overlay=ColorRect.new()
 	overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	overlay.show_behind_parent=true
@@ -114,16 +119,12 @@ func _ready()->void:
 	speed_lines.set_shader_parameter("intensity",0.0)
 	overlay.material=speed_lines
 	add_child(overlay)
-	var f:=SystemFont.new()
-	f.font_names=PackedStringArray(["Georgia","DejaVu Serif"])
-	serif=f
-	var b:=SystemFont.new()
-	b.font_names=PackedStringArray(["Segoe UI","DejaVu Sans"])
-	b.font_weight=600
-	sans=b
+	serif=preload("res://front_art.gd").typeface(900,.14)
+	sans=Heritage.action_font()
+
 func label(s:String,p:Vector2,px:int,c:Color=Color("#f5f1e8"),face:Font=null)->void:
 	var f:=face if face else sans
-	draw_string_outline(f,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,4,Color(0,0,0,0.8))
+	draw_string_outline(f,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,2,Color(.01,.06,.08,.45))
 	draw_string(f,p,s,HORIZONTAL_ALIGNMENT_LEFT,-1,px,c)
 func centered(s:String,x:float,y:float,px:int,c:Color=Color("#f5f1e8"),face:Font=null)->void:
 	var f:=face if face else sans
@@ -135,7 +136,7 @@ func make_ring(pixels:int,stroke:float,maximum:float)->TextureProgressBar:
 	var texture=Heritage.ring(pixels,stroke)
 	ring.texture_under=texture
 	ring.texture_progress=texture
-	ring.tint_under=Color("#39434f")
+	ring.tint_under=Color("#69888d7f")
 	ring.tint_progress=gold
 	ring.fill_mode=TextureProgressBar.FILL_CLOCKWISE
 	ring.radial_initial_angle=135
@@ -149,23 +150,24 @@ func layout_hud()->void:
 	var w=size.x
 	var h=size.y
 	var show_data=start_count<=0
-	var boxes=[Rect2(22,20,205,93),Rect2(w*.22,20,w*.56,89),Rect2(w-255,h-263,235,241),Rect2(22,h-290,160,185),Rect2(22,h-96,180,73)]
+	var boxes=[Rect2(24,23,194,67),Rect2(w*.5-216,23,432,67),Rect2(w-274,23,188,46),Rect2(24,h-175,113,151),Rect2(w-192,h-192,168,168)]
 	for i in range(glass_panels.size()):
-		glass_panels[i].position=boxes[i].position
-		glass_panels[i].size=boxes[i].size
-		glass_panels[i].visible=show_data
-	track_bar.position=Vector2(w*.25,73)
-	track_bar.size=Vector2(w*.50,6)
+		var rect:Rect2=boxes[i]
+		glass_panels[i].position=rect.position
+		glass_panels[i].size=rect.size
+		glass_panels[i].visible=show_data and i!=4
+	track_bar.position=Vector2(w*.5-195,69)
+	track_bar.size=Vector2(390,5)
 	track_bar.value=display_progress
 	track_bar.visible=show_data
-	var c=Vector2(w-138,h-140)
+	var c=Vector2(w-108,h-108)
 	speed_ring.position=c-speed_ring.size*.5
 	stamina_ring.position=c-stamina_ring.size*.5
 	speed_ring.value=display_speed*3.6
 	stamina_ring.value=display_energy
 	speed_ring.visible=show_data
 	stamina_ring.visible=show_data
-	stamina_ring.tint_progress=Color(1,.16,.12,.4+.6*absf(sin(float(Time.get_ticks_msec())*.009))) if energy<25 else Color("#d5f2e6")
+	stamina_ring.tint_progress=Color("#ff5245") if energy<25 else MINT
 func update_hud(new_speed:float,stamina:float,new_rank:int,new_progress:float,time:float)->void:
 	speed=new_speed
 	energy=clampf(stamina,0,100)
@@ -175,47 +177,72 @@ func update_hud(new_speed:float,stamina:float,new_rank:int,new_progress:float,ti
 func _draw()->void:
 	var w=size.x
 	var h=size.y
+	var cx=w*.5
 	if w<300 or h<250:return
 	if start_count>0:
-		var count=maxi(1,ceili(start_count))
-		if count<=3:centered(str(count),w/2,h*.70,148,gold,serif)
-		centered("ГАРААНД БЭЛЭН",w/2,h*.78,30,white)
-		centered(race_name,w/2,h*.85,18,gold)
+		var seconds=maxi(1,ceili(start_count))
+		var pos=Vector2(cx,h*.66)
+		draw_circle(pos,58,PLATE,true,-1,true)
+		draw_arc(pos,54,-PI*.5,TAU*fposmod(start_count,1.)-PI*.5,72,gold,4,true)
+		centered(str(seconds),cx,pos.y+24,66,white,serif)
+		draw_rect(Rect2(cx-156,pos.y+69,312,50),PLATE)
+		centered(race_name,cx,pos.y+101,20,white)
 		return
 	var total=int(elapsed)
-	var text="%02d:%02d.%02d"%[total/60,total%60,int(fmod(elapsed,1.0)*100)]
-	draw_rect(Rect2(18,19,198,91),Color(.02,.06,.08,.68))
-	draw_rect(Rect2(18,19,3,91),gold)
-	for q in range(1,4):
-		var mx=w*(.25+.125*q)
-		draw_line(Vector2(mx,71),Vector2(mx,82),gold,2)
-	label("УРАЛДААНЫ ЦАГ",Vector2(38,44),13,gold)
-	label(text,Vector2(38,87),34,white,serif)
-	centered(race_name,w/2,45,19,white)
-	centered("БАЙР: %d / %d   ·   %d%%"%[rank,racers,roundi(display_progress*100)],w/2,65,15,gold)
-	var x0=w*.25
-	var x1=w*.75
-	for t in display_markers:draw_circle(Vector2(lerpf(x0,x1,t),76),4,white)
-	draw_circle(Vector2(lerpf(x0,x1,display_progress),76),6,gold)
-	centered("%.2f КМ ҮЛДСЭН  ·  %s"%[maxf(0,remaining/1000),weather_name],w/2,100,12,muted)
-	if elapsed<split_until:centered(split_text,w/2,126,15,white)
-	if not warning.is_empty():centered(warning,w/2,155,19,gold)
-	var c=Vector2(w-138,h-140)
-	centered("%02d"%roundi(display_speed*3.6),c.x,c.y-7,46,white,serif)
-	centered("КМ/Ц",c.x,c.y+13,13,gold)
-	var name_text={"Idle":"ЗОГСОО","Walk":"АЛХАА","Trot":"ШОГШОО","Gallop":"ДАВХИЛ"}.get(gait,gait)
-	centered(name_text,c.x,c.y+34,13,white)
-	centered("ТАМИР  %d%%"%roundi(display_energy),c.x,c.y+58,15,Color("#ff4848") if energy<25 else white)
-	label("ШАГАЙ  %d"%tokens,Vector2(38,h-65),18,gold)
-	label("ЭРЧ  ×%d"%boost_count,Vector2(38,h-40),14,white)
+	var stamp="%02d:%02d.%02d"%[total/60,total%60,int(fmod(elapsed,1.)*100)]
+	draw_rect(Rect2(24,23,5,67),gold)
+	centered(str(rank),69,73,40 if rank<100 else 31,gold if rank_flash<=0 else MINT,serif)
+	draw_line(Vector2(105,36),Vector2(105,77),Color(GRAY,.4))
+	label("БАЙР / %d"%racers,Vector2(118,49),13,GRAY)
+	label(stamp,Vector2(118,72),16,white)
+	label(race_name,Vector2(cx-195,52),16,white)
+	var left="%d М"%ceili(remaining) if remaining<1000 else "%.2f КМ"%(remaining/1000.)
+	var pct="%d%%"%roundi(display_progress*100.)
+	var right=left+"   /   "+pct
+	label(right,Vector2(cx+194-sans.get_string_size(right,HORIZONTAL_ALIGNMENT_LEFT,-1,15).x,52),15,MINT)
+	for i in range(1,4):
+		var x=cx-195+97.5*i
+		draw_line(Vector2(x,66),Vector2(x,77),GRAY,1)
+	for t in display_markers:draw_circle(Vector2(cx-195+390*t,71),2.8,white)
+	draw_circle(Vector2(cx-195+390*display_progress,71),6,INK)
+	draw_circle(Vector2(cx-195+390*display_progress,71),4.5,gold)
+	diamond(Vector2(w-253,46),7,gold)
+	label("ШАГАЙ",Vector2(w-238,50),11,GRAY)
+	label(str(tokens),Vector2(w-190,52),17,white)
+	label("ЭРЧ",Vector2(w-151,50),11,MINT)
+	label("×%d"%boost_count,Vector2(w-119,52),16,white)
+	var dial=Vector2(w-108,h-108)
+	draw_circle(dial,84,PLATE,true,-1,true)
+	for n in range(19):
+		var axis=Vector2.RIGHT.rotated(deg_to_rad(135.+n*15))
+		draw_line(dial+axis*80,dial+axis*(85 if n%3==0 else 82),white if n%3==0 else GRAY,1.5,true)
+	centered("%02d"%roundi(display_speed*3.6),dial.x-2,dial.y+5,49,white,serif)
+	centered("КМ/Ц",dial.x,dial.y+23,12,GRAY)
+	centered("ТАМИР  %d%%"%roundi(display_energy),dial.x,dial.y+49,12,stamina_ring.tint_progress)
+	var gait_name={"Idle":"ЗОГСОО","Walk":"АЛХАА","Trot":"ШОГШОО","Gallop":"ДАВХИЛ","Canter":"ХАТИРАА"}.get(gait,"ДАВХИЛ")
+	centered("ҮСРЭЛТ" if jumping else ("ХУРД" if boost_state else gait_name),dial.x,dial.y-32,12,gold)
 	var route=PackedVector2Array()
 	for i in range(81):
-		var t=float(i)/80
-		var x=clampf(route_offsets[i],-58,58) if route_offsets.size()==81 else sin(t*TAU)*32
-		route.append(Vector2(100+x,h-123-t*135))
-	draw_polyline(route,white,2.4,true)
-	for t in display_markers:draw_circle(route[clampi(roundi(t*80),0,80)],3,white)
-	draw_circle(route[clampi(roundi(display_progress*80),0,80)],5,gold)
-	if Input.is_physical_key_pressed(KEY_TAB):
-		centered("%d FPS   ·   %d МОРЬ"%[Engine.get_frames_per_second(),racers],w*.5,h-32,17,gold)
-	centered("ЗАМЫН ЗУРАГ",100,h-267,12,gold)
+		var x=clampf(route_offsets[i]*.62,-39.,39.) if route_offsets.size()==81 else 0.
+		route.append(Vector2(81+x,h-43.-i*1.37))
+	draw_polyline(route,Color("#59717c"),5,true)
+	draw_polyline(route,white,1.4,true)
+	for t in display_markers:draw_circle(route[clampi(roundi(t*80),0,80)],3.,MINT)
+	var here=route[clampi(roundi(display_progress*80),0,80)]
+	draw_circle(here,7,INK)
+	draw_colored_polygon([here+Vector2(0,-8),here+Vector2(6,6),here+Vector2(0,3),here+Vector2(-6,6)],gold)
+	draw_line(route[-1]-Vector2(8,0),route[-1]+Vector2(8,0),gold,3)
+	if elapsed<split_until:
+		draw_rect(Rect2(cx-263,157,526,32),PLATE)
+		centered(split_text,cx,179,14,MINT)
+	if not warning.is_empty():
+		var col=Color("#ff7351") if urgency<.23 else gold
+		if guidance=="ОДОО ҮСЭР" or guidance=="ЗӨВ ЧИГЛЭЛ":col=MINT
+		var anchor=h-115
+		draw_rect(Rect2(cx-150,anchor,300,70),PLATE)
+		centered(warning,cx,anchor+24,15,white)
+		centered(guidance,cx,anchor+51,19,col)
+		draw_rect(Rect2(cx-150,anchor+66,300*clampf(1.-urgency,0.,1.),4),col)
+	elif Input.is_physical_key_pressed(KEY_TAB):
+		draw_rect(Rect2(cx-205,h-69,410,39),PLATE)
+		centered("%d FPS    /    %d МОРЬ    /    %s"%[Engine.get_frames_per_second(),racers,weather_name],cx,h-43,15,white)
