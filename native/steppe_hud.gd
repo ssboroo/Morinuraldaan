@@ -36,7 +36,7 @@ func _draw()->void:
 	else:text_at("АЯЛАЛ ДУУССАН",Vector2(43,172),20,MINT)
 	var help=Input.is_physical_key_pressed(KEY_TAB)
 	var bar=h-(125 if help else 67)
-	draw_rect(Rect2(24,bar,533 if help else 320,h-bar-24),PANEL)
+	draw_rect(Rect2(24,bar,655 if help else 381,h-bar-24),PANEL)
 	text_at("TAB   Удирдлага      V   Камер      P   Зураг",Vector2(40,bar+27),14,white)
 	if help:
 		text_at("W / S  Хурд    A / D  Чиглэл    G  Явдал    E  Даалгавар",Vector2(40,bar+55),14,MINT)

@@ -13,9 +13,14 @@ func capture():
 	g.set_process(false)
 	g.show_startup(true)
 	await frame("title")
+	g.startup.activate(2)
+	await frame("achievements")
+	g.startup.reopen()
 	g.startup.activate(0)
 	await create_timer(.80).timeout
 	await frame("menu")
+	g.open_gold_section(4)
+	await frame("settings")
 	g.open_gold_section(1)
 	await frame("quick")
 	g.show_home()
@@ -75,8 +80,11 @@ func capture():
 	await frame("gameplay")
 	var seen={}
 	for o in g.hazards:
-		if seen.has(o.kind):continue
-		seen[o.kind]=true
+		var shot=o.kind
+		if o.title=="СҮРЛЭН ХААЛГА":shot="slalom"
+		if o.title=="СҮРЛЭН СААД":shot="brush"
+		if seen.has(shot):continue
+		seen[shot]=true
 		g.distance=o.d-14.
 		g.speed=11.
 		g.lateral=0.
@@ -87,6 +95,6 @@ func capture():
 			g.place_camera(1./60.)
 			g.game_hud._process(1./60.)
 		await physics_frame
-		await frame(o.kind)
-		if seen.size()==4:break
+		await frame(shot)
+		if seen.size()==6:break
 	quit()

@@ -6,6 +6,39 @@ const PALE=Color("#ffe8ae")
 const TEAL=Color("#086d6d")
 static var mats={}
 static var straw:ShaderMaterial
+static var fixtures:Dictionary={}
+
+# Bake rigid parts in the obstacle's local coordinates, keeping one surface per material.
+# A whole bale can still roll. Individual flags at river crossings remain separate.
+static func instance(parent:Node3D,p:Vector3,key:String)->Node3D:
+	var node=MeshInstance3D.new()
+	node.mesh=fixtures[key]
+	node.position=p
+	parent.add_child(node)
+	return node
+static func bake(group:Node3D,key:String)->Node3D:
+	var batch={}
+	for child in group.find_children("*","MeshInstance3D",true,false):
+		var mat=child.material_override
+		if not batch.has(mat):
+			var surface=SurfaceTool.new()
+			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+			batch[mat]=surface
+		var relative=child.transform
+		var up=child.get_parent()
+		while up!=group:
+			relative=up.transform*relative
+			up=up.get_parent()
+		batch[mat].append_from(child.mesh,0,relative)
+	var mesh=ArrayMesh.new()
+	for mat in batch:
+		batch[mat].set_material(mat)
+		batch[mat].commit(mesh)
+	fixtures[key]=mesh
+	var copy=instance(group.get_parent(),group.position,key)
+	group.free()
+	return copy
+
 static func tint(c:Color)->StandardMaterial3D:
 	if not mats.has(c):
 		var m=StandardMaterial3D.new()
@@ -42,6 +75,8 @@ static func marker(parent:Node3D,x:float,side:int,water:bool=false)->void:
 		var stripe=Camp.box(root,Vector3(.26*side,1.36+k*.065,.027),Vector3(.158,.048,.02),cream)
 		stripe.rotation.z=side*k*.66
 static func jump(parent:Node3D,p:Vector3,high:bool)->Node3D:
+	var key="brush" if high else "timber"
+	if fixtures.has(key):return instance(parent,p,key)
 	var n=cluster(parent,p)
 	var post=Details.wood(Color("#69361e"))
 	var pale=tint(PALE)
@@ -67,20 +102,24 @@ static func jump(parent:Node3D,p:Vector3,high:bool)->Node3D:
 		for side in [-1,1]:
 			var v=Camp.box(n,panel.position+Vector3(.082*side,0,.035),Vector3(.078,.28,.023),pale)
 			v.rotation.z=side*.74
-	return n
+	return bake(n,key)
 static func wall(parent:Node3D,p:Vector3,direction:int)->Node3D:
+	var key="straw"+str(direction)
+	if fixtures.has(key):return instance(parent,p,key)
 	var n=cluster(parent,p)
 	for j in range(2):
 		var base=Camp.box(n,Vector3(0,.32+.59*j,0),Vector3(2.26,.6,1.08),hay())
-		base.rotation.y=.06*sin(j*3.+p.x)
+		base.rotation.y=.06*sin(j*3.+direction)
 		for sign_x in [-1,1]:Camp.box(n,Vector3(.71*sign_x,base.position.y,0),Vector3(.048,.624,1.21),tint(Color("#674426")))
 	Camp.box(n,Vector3(0,.76,.623),Vector3(1.12,.57,.046),tint(TEAL))
 	for x in [-.25,.16]:
 		for side in [-1,1]:
 			var arrow=Camp.box(n,Vector3(x,.76+side*.094,.656),Vector3(.32,.088,.028),tint(PALE))
 			arrow.rotation.z=-side*direction*.7
-	return n
+	return bake(n,key)
 static func roll(parent:Node3D,p:Vector3)->Node3D:
+	var key="roll"
+	if fixtures.has(key):return instance(parent,p+Vector3.UP*.76,key)
 	var n=cluster(parent,p+Vector3.UP*.76)
 	var bale=Camp.ring(n,.77,.77,0,1.26,hay())
 	bale.rotation.x=PI/2
@@ -89,4 +128,4 @@ static func roll(parent:Node3D,p:Vector3)->Node3D:
 		band.position.z=.416*s
 		band.rotation.x=PI/2
 		var stripe=Camp.box(n,Vector3(0,0,.64*s),Vector3(1.31,.092,.024),tint(ORANGE))
-	return n
+	return bake(n,key)

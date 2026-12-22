@@ -820,7 +820,7 @@ func _ready() -> void:
 		var kinds={}
 		for o in hazards:
 			if o.kind=="rock":
-				if absf(o.safe-o.x)<=o.width:
+				if absf(o.safe-o.x)<=o.width+.90:
 					get_tree().quit(12)
 					return
 			if kinds.has(o.kind):continue
@@ -1047,7 +1047,7 @@ func build_course() -> void:
 		var section:=Trail.row_kind(index,course_seed)
 		var side:int=1 if (index/8+course_seed+track)%2==0 else -1
 		if section==1:side=-side
-		var safe_x:float=4.76*side if section in [0,1] else 0.
+		var safe_x:float=5.16*side if section in [0,1] else 0.
 		var anchor=Vector3(curve(d),height(d),-d)
 		if section in [0,1,4]:
 			var lanes=[-5.,-2.5,0.,2.5,5.] if section!=4 else [-5.,-2.5,2.5,5.]
@@ -1063,7 +1063,7 @@ func build_course() -> void:
 				set_model_range(n,150.)
 				obstacles.append({"d":float(d),"x":float(lane),"kind":"rock","node":n,"used":false,"width":1.42,"safe":safe_x,"title":"ХАДАН ГАРЦ" if section==0 else "СҮРЛЭН ХААЛГА"})
 			var gate=Trail.cluster(course,anchor)
-			for direction in [-1,1]:Trail.marker(gate,safe_x+direction*(1.34 if section==4 else 1.48),direction,true)
+			for direction in [-1,1]:Trail.marker(gate,safe_x+direction*(1.34 if section==4 else 1.58),direction,true)
 			set_model_range(gate,148.)
 		elif section in [2,5]:
 			var high:=section==5
@@ -2373,7 +2373,7 @@ func update_guidance()->void:
 		var eta=(gap-.8)/maxf(speed,1.)
 		var hint=""
 		if o.kind in ["water","log"]:
-			hint="БЭЛДЭХ   /   SPACE"
+			hint="БЭЛДЭХ   /   A" if not Input.get_connected_joypads().is_empty() else "БЭЛДЭХ   /   SPACE"
 			if air>.01:hint="АГААРТ"
 			elif speed<3.:hint="ХУРД НЭМ"
 			elif eta<.57 and eta>.13:hint="ОДОО ҮСЭР"

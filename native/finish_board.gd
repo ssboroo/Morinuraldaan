@@ -76,7 +76,7 @@ func make_button(text:String,action:Callable)->Button:
 func make_row(values:Array,header:bool,me:bool)->PanelContainer:
 	var p=PanelContainer.new()
 	p.custom_minimum_size.y=37
-	p.add_theme_stylebox_override("panel",Heritage.style(Color(.16,.11,.045,.93) if me else Color(.055,.074,.10,.88),Heritage.GOLD if me else Color(.4,.44,.5,.25)))
+	p.add_theme_stylebox_override("panel",Heritage.style(Color(.03,.22,.23,.97) if me else Color(.018,.085,.115,.93),Heritage.GOLD if me else Color(.4,.44,.5,.25)))
 	var h=HBoxContainer.new()
 	p.add_child(h)
 	for i in range(values.size()):
@@ -84,7 +84,7 @@ func make_row(values:Array,header:bool,me:bool)->PanelContainer:
 		l.text=str(values[i])
 		l.custom_minimum_size.x=[75,320,160,135][i]
 		l.add_theme_font_size_override("font_size",14 if header else 16)
-		l.add_theme_color_override("font_color",Heritage.GOLD if header or me else Heritage.WHITE)
+		l.add_theme_color_override("font_color",Color("#70f5db") if me else (Heritage.GOLD if header else Heritage.WHITE))
 		if i==1:l.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		h.add_child(l)
 	return p

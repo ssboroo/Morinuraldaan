@@ -44,7 +44,7 @@ jobs:
           timeout 240 "$engine" --headless --path native --editor --import
           cp .github/render.gd native/render.gd
           LIBGL_ALWAYS_SOFTWARE=1 timeout 400 xvfb-run -a "$engine" --path native --audio-driver Dummy --resolution 1152x648 --script render.gd -- --review 2>&1 | tee render.log
-          for frame in native/{title,menu,quick,explore,gameplay,log,rock,water,moving,rider,road,field,camp,herd,portrait,variants}.jpg; do
+          for frame in native/{title,menu,quick,explore,gameplay,log,rock,water,moving,brush,slalom,settings,achievements,rider,road,field,camp,herd,portrait,variants}.jpg; do
             echo "$frame"
             base64 -w 4096 "$frame"
             echo
@@ -62,7 +62,6 @@ jobs:
             native/variants.jpg
             native/herd.jpg
             native/gameplay.jpg
-
             native/title.jpg
             native/menu.jpg
             native/quick.jpg
@@ -71,3 +70,7 @@ jobs:
             native/water.jpg
             native/moving.jpg
             native/explore.jpg
+            native/settings.jpg
+            native/achievements.jpg
+            native/brush.jpg
+            native/slalom.jpg
